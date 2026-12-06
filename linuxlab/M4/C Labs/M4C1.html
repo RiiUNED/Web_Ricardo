@@ -38,22 +38,97 @@
             personalización de servicios y control del ciclo de vida en systemd.
           </p>
           <!-- RELEVANCIA OPERATIVA -->
-           <section>
+          <section>
             <div class="callout-box">
-                <h3>&gt;_ Relevancia Operativa</h3>
+              <h3>&gt;_ Relevancia Operativa</h3>
             </div>
-           </section>
+          </section>
         </header>
         <!-- OBJETIVOS -->
+        <section>
+          <h2>Objetivos</h2>
+          <p>
+            El laboratorio seguirá el proceso de definición y gestión de un
+            servicio en systemd, desde la localización y composición de su
+            configuración hasta el control de su ejecución y activación durante
+            el arranque del sistema.
+          </p>
+
+          <ul class="custom-list">
+            <li>
+              <strong>1. Anatomía de una unidad de servicio.</strong>
+              Crear e interpretar una unidad <code>.service</code>,
+              identificando las secciones <code>[Unit]</code>,
+              <code>[Service]</code> e <code>[Install]</code>, e iniciar el
+              proceso asociado mediante <code>systemctl</code>.
+            </li>
+            <li>
+              <strong>2. Precedencia de las unidades.</strong>
+              Investigar la jerarquía de directorios de systemd y comprobar cómo
+              resuelve las definiciones homónimas ubicadas en
+              <code>/lib</code>, <code>/run</code> y <code>/etc</code>.
+            </li>
+            <li>
+              <strong>3. Personalización mediante drop-ins.</strong>
+              Modificar directivas de una unidad mediante archivos
+              <code>.d/*.conf</code>, aplicar los cambios con
+              <code>daemon-reload</code> y comprobar su efecto sobre el
+              servicio.
+            </li>
+            <li>
+              <strong>4. Control del ciclo de vida y del arranque.</strong>
+              Examinar las diferencias entre <code>start</code>,
+              <code>stop</code>, <code>enable</code>, <code>disable</code>,
+              <code>mask</code> y <code>unmask</code>, comprobando cómo afectan
+              a la ejecución y activación del servicio.
+            </li>
+          </ul>
+        </section>
+
         <!-- PREPARACIÓN DEL LABORATORIO -->
+        <section>
+          <h2>Preparación del laboratorio</h2>
+          <p>
+            Se prepara el proceso de prueba <code>demo_worker</code> para
+            comprobar la ejecución de servicios y la transmisión de variables de
+            entorno mediante systemd.
+          </p>
+          <pre><code>#!/bin/bash
+while true; do
+    echo "$(date -Iseconds) - Worker activo [ENV_MODO=${APP_MODO:-default}]"
+    sleep 10
+done</code></pre>
+          <p>
+            El script ejecuta un bucle infinito que genera cada 10 segundos un
+            mensaje con la fecha y hora en formato ISO 8601, indicando que el
+            proceso sigue activo y mostrando el valor de la variable de entorno
+            <code>APP_MODO</code>. Si esta variable no está definida o está
+            vacía, utiliza el valor <code>default</code>.
+          </p>
+          <div class="card" style="margin-top: 1.5rem">
+            <p>
+              <strong>Observación</strong><br />
+              Se utiliza exclusivamente una unidad dedicada al laboratorio
+              <code>m4-demo.service</code>. No se modifican ni enmascaran
+              servicios críticos del sistema, como <code>ssh.service</code> o
+              <code>systemd-journald.service</code>
+            </p>
+          </div>
+        </section>
         <!-- EXPERIMENTOS -->
 
         <!-- EXPERIMENTO 1-->
+        <section>
+          <h2>
+            Experimento 1 - Anatomía de una unidad y control básico del ciclo de
+            vida
+          </h2>
+        </section>
         <!-- ... -->
         <!-- EXPERIMENTO N-->
 
         <!-- TABLA -->
-        <div class="table-container"></div>
+        <!--<div class="table-container"></div>-->
         <!-- CONCLUSIONES GENERALES -->
         <!-- EVIDENCIAS DE TERMINAL -->
       </div>
