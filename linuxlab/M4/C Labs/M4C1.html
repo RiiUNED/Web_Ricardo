@@ -420,16 +420,17 @@ FragmentPath=/usr/lib/systemd/system/m4-precedencia.service</code></pre>
         </section>
 
         <!-- EXPERIMENTO 3-->
-        <h2>Experimento 3 - Personalización con <code>drop-in</code></h2>
-        <p>
-          Se modifica el comportamiento de <code>m4-demo.service</code> sin
-          alterar su archivo principal, observando cómo
-          <code>systemd</code> fusiona la unidad base con sus fragmentos de
-          extensión.
-        </p>
-        <h3>Intervención</h3>
-        <h4>1. Estado inicial</h4>
-        <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4-demo.service
+        <section>
+          <h2>Experimento 3 - Personalización con <code>drop-in</code></h2>
+          <p>
+            Se modifica el comportamiento de <code>m4-demo.service</code> sin
+            alterar su archivo principal, observando cómo
+            <code>systemd</code> fusiona la unidad base con sus fragmentos de
+            extensión.
+          </p>
+          <h3>Intervención</h3>
+          <h4>1. Estado inicial</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4-demo.service
 <span class="prompt-symbol"># /etc/systemd/system/m4-demo.service</span>
 <span class="prompt-symbol">[Unit]</span>
 Description=Servicio de prueba M4C1 Linux Lab
@@ -440,14 +441,14 @@ ExecStart=/opt/m4lab/demo_worker.sh
 Restart=on-failure
 <span class="prompt-symbol">[Install]</span>
 WantedBy=multi-user.target</code></pre>
-        <h4>2. Personalización</h4>
-        <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> cat linux-lab/m04/M4C1/override.conf
+          <h4>2. Personalización</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> cat linux-lab/m04/M4C1/override.conf
 [Service]
 Environment="APP_MODO=produccion"</code></pre>
-        <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:/etc/systemd/system/m4-demo.service.d$</span> ls -l override.conf
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:/etc/systemd/system/m4-demo.service.d$</span> ls -l override.conf
 lrwxrwxrwx 1 root root 46 Dec  7 10:14 <span class="prompt-symbol">override.conf</span> -> /home/ricardo/linux-lab/m04/M4C1/override.conf</code></pre>
-        <h4>3. Inspección de la configuración servicio</h4>
-        <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4-demo.service
+          <h4>3. Inspección de la configuración servicio</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4-demo.service
 <span class="prompt-symbol"># /etc/systemd/system/m4-demo.service</span>
 <span class="prompt-symbol">[Unit]</span>
 Description=Servicio de prueba M4C1 Linux Lab
@@ -462,8 +463,8 @@ WantedBy=multi-user.target
 <span class="prompt-symbol"># /etc/systemd/system/m4-demo.service.d/override.conf</span>
 <span class="prompt-symbol">[Service]</span>
 Environment="APP_MODO=produccion"</code></pre>
-        <h4>4. Inspección del servicio</h4>
-        <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo systemctl start m4-demo.service
+          <h4>4. Inspección del servicio</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo systemctl start m4-demo.service
 <span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status m4-demo.service
 <span class="prompt-symbol">●</span> m4-demo.service - Servicio de prueba M4C1 Linux Lab
      Loaded: loaded (/etc/systemd/system/m4-demo.service; linked; preset: <span class="prompt-symbol">enabled</span>)
@@ -481,26 +482,28 @@ Environment="APP_MODO=produccion"</code></pre>
 Dec 07 10:24:24 ubuntu-lab systemd[1]: Started m4-demo.service - Servicio de prueba M4C1 Linux Lab.
 Dec 07 10:24:24 ubuntu-lab demo_worker.sh[3530]: 2026-12-07T10:24:24+00:00 - Worker activo [ENV_MODO=produccion]
 Dec 07 10:25:09 ubuntu-lab demo_worker.sh[3530]: 2026-12-07T10:25:09+00:00 - Worker activo [ENV_MODO=produccion]</code></pre>
-        <h3>Interpretación</h3>
-        <p>
-          <u>Configuración base y personalización.</u> La unidad principal
-          mantiene sus directivas originales. La personalización se incorpora
-          mediante un archivo <code>override.conf</code> en el directorio
-          <code>m4-demo.service.d</code>, sin modificar la definición base.
-        </p>
-        <p>
-          <u>Fusión de configuraciones.</u> La salida de
-          <code>systemctl cat</code> muestra tanto la unidad principal como el
-          fragmento adicional. Systemd combina ambas definiciones, incorporando
-          la variable de entorno <code>APP_MODO=produccion</code>.
-        </p>
-        <p>
-          <u>Aplicación del cambio.</u> El estado del servicio muestra el
-          apartado <code>Drop-In</code>, que confirma que systemd ha reconocido
-          el archivo de personalización. Los mensajes de ejecución reflejan
-          <code>ENV_MODO=produccion</code>, verificando que la variable de
-          entorno se ha transmitido correctamente al proceso.
-        </p>
+          <h3>Interpretación</h3>
+          <p>
+            <u>Configuración base y personalización.</u> La unidad principal
+            mantiene sus directivas originales. La personalización se incorpora
+            mediante un archivo <code>override.conf</code> en el directorio
+            <code>m4-demo.service.d</code>, sin modificar la definición base.
+          </p>
+          <p>
+            <u>Fusión de configuraciones.</u> La salida de
+            <code>systemctl cat</code> muestra tanto la unidad principal como el
+            fragmento adicional. Systemd combina ambas definiciones,
+            incorporando la variable de entorno
+            <code>APP_MODO=produccion</code>.
+          </p>
+          <p>
+            <u>Aplicación del cambio.</u> El estado del servicio muestra el
+            apartado <code>Drop-In</code>, que confirma que systemd ha
+            reconocido el archivo de personalización. Los mensajes de ejecución
+            reflejan <code>ENV_MODO=produccion</code>, verificando que la
+            variable de entorno se ha transmitido correctamente al proceso.
+          </p>
+        </section>
 
         <!-- EXPERIMENTO 4 -->
         <section>
