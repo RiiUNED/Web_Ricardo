@@ -40,7 +40,51 @@
           <!-- RELEVANCIA OPERATIVA -->
           <section>
             <div class="callout-box">
+              <span class="tag">systemd</span>
+              <span class="tag">service-management</span>
+              <span class="tag">unit-files</span>
+              <span class="tag">configuration-precedence</span>
+              <span class="tag">drop-ins</span>
+              <span class="tag">service-lifecycle</span>
+              <span class="tag">boot-management</span>
+
               <h3>&gt;_ Relevancia Operativa</h3>
+              <p>
+                Este laboratorio investiga cómo <code>systemd</code> gestiona
+                los servicios de un sistema Linux mediante unidades declarativas
+                <code>.service</code>. Se trabaja con la definición de
+                servicios, la interpretación de sus secciones de configuración y
+                el control de su ejecución mediante <code>systemctl</code>,
+                identificando estados como <code>active (running)</code> e
+                <code>inactive (dead)</code>, así como los procesos asociados a
+                cada unidad.
+              </p>
+              <p style="margin-top: 0.75rem">
+                Los experimentos permiten analizar cómo <code>systemd</code>
+                resuelve definiciones homónimas mediante la jerarquía de
+                directorios de configuración, comprobando la precedencia entre
+                <code>/etc/systemd/system</code>,
+                <code>/run/systemd/system</code> y
+                <code>/usr/lib/systemd/system</code>. La consulta de
+                <code>FragmentPath</code> permite identificar qué archivo
+                utiliza finalmente el gestor de servicios.
+              </p>
+              <p style="margin-top: 0.75rem">
+                También se estudia la personalización de servicios mediante
+                archivos <code>drop-in</code>, incorporando variables de entorno
+                sin modificar la unidad principal. Se comprueba cómo
+                <code>systemd</code> combina ambas configuraciones y transmite
+                los parámetros personalizados al proceso durante su ejecución.
+              </p>
+              <p style="margin-top: 0.75rem">
+                Finalmente, se examinan los mecanismos de habilitación,
+                deshabilitación y enmascaramiento de unidades mediante enlaces
+                simbólicos. La incidencia provocada durante la recuperación del
+                servicio permite comprobar que retirar un enmascaramiento no
+                reconstruye automáticamente los enlaces originales, haciendo
+                necesario restablecer la definición de la unidad para recuperar
+                su funcionamiento.
+              </p>
             </div>
           </section>
         </header>
@@ -610,10 +654,244 @@ Dec 07 12:29:59 ubuntu-lab demo_worker.sh[4087]: 2026-12-07T12:29:59+00:00 - Wor
           </div>
         </section>
 
-        <!-- TABLA -->
-        <!--<div class="table-container"></div>-->
+        <!-- RESUMEN DE GESTIÓN DE SERVICIOS CON SYSTEMD -->
+        <section>
+          <h2>Resumen de gestión de servicios con systemd</h2>
+
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Herramienta / Elemento</th>
+                  <th>Función</th>
+                  <th>Resultado o evidencia obtenida</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>.service</code> / <code>systemctl</code></td>
+                  <td>
+                    Definición declarativa de servicios y control de su ciclo de
+                    vida.
+                  </td>
+                  <td>
+                    Creación de <code>m4-demo.service</code>, identificación de
+                    las secciones <code>[Unit]</code>, <code>[Service]</code> e
+                    <code>[Install]</code>, e inicio y detención del proceso
+                    mediante <code>systemctl</code>.
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>/lib</code> / <code>/run</code> / <code>/etc</code>
+                  </td>
+                  <td>
+                    Organización de las unidades según su origen y prioridad de
+                    configuración.
+                  </td>
+                  <td>
+                    Comprobación de la precedencia entre definiciones homónimas
+                    mediante
+                    <code>systemctl show -p FragmentPath -p Description</code>.
+                    Se verificó el orden <code>/etc</code> &gt;
+                    <code>/run</code> &gt; <code>/usr/lib</code>.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>Drop-ins</code> / <code>daemon-reload</code></td>
+                  <td>
+                    Extensión y personalización de unidades sin modificar su
+                    archivo principal.
+                  </td>
+                  <td>
+                    Incorporación de <code>APP_MODO=produccion</code> mediante
+                    <code>override.conf</code> y comprobación de su aplicación
+                    en los mensajes del proceso consultados con
+                    <code>journalctl</code>.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>enable</code> / <code>disable</code></td>
+                  <td>
+                    Habilitación y retirada de la activación automática durante
+                    el arranque del sistema.
+                  </td>
+                  <td>
+                    Identificación del enlace simbólico creado en
+                    <code>multi-user.target.wants</code> y comprobación de su
+                    eliminación al deshabilitar el servicio.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>mask</code> / <code>unmask</code></td>
+                  <td>
+                    Bloqueo y desbloqueo de la activación manual o automática de
+                    una unidad.
+                  </td>
+                  <td>
+                    Comprobación del enlace de bloqueo hacia
+                    <code>/dev/null</code> y de la imposibilidad de iniciar el
+                    servicio mientras permanece enmascarado. Identificación de
+                    la pérdida del enlace simbólico original tras
+                    <code>unmask</code> y recuperación manual de la unidad.
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>systemctl status</code> / <code>is-active</code>
+                  </td>
+                  <td>
+                    Inspección del estado de ejecución de los servicios y de los
+                    procesos asociados a cada unidad.
+                  </td>
+                  <td>
+                    Verificación de los estados <code>active (running)</code> e
+                    <code>inactive (dead)</code>, identificación del proceso
+                    principal y consulta de los mensajes de ejecución mostrados
+                    por <code>systemctl status</code>.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
         <!-- CONCLUSIONES GENERALES -->
+        <section>
+          <h2>Conclusiones</h2>
+          <ul class="custom-list">
+            <li>
+              <strong>
+                Las unidades <code>.service</code> permiten definir de forma
+                declarativa cómo se ejecutan y supervisan los servicios.
+              </strong>
+              La creación de <code>m4-demo.service</code> permite identificar la
+              función de las secciones <code>[Unit]</code>,
+              <code>[Service]</code> e <code>[Install]</code>, así como
+              controlar el inicio y la detención del proceso mediante
+              <code>systemctl</code>. La consulta de su estado permite comprobar
+              si el servicio está en ejecución e identificar los procesos
+              asociados.
+            </li>
+            <li>
+              <strong>
+                Systemd aplica una jerarquía de precedencia para resolver
+                definiciones de unidades con el mismo nombre.
+              </strong>
+              La coexistencia de archivos en <code>/etc/systemd/system</code>,
+              <code>/run/systemd/system</code> y
+              <code>/usr/lib/systemd/system</code> permite comprobar que la
+              configuración del administrador prevalece sobre las definiciones
+              temporales y las proporcionadas por los paquetes. La propiedad
+              <code>FragmentPath</code> identifica el archivo seleccionado por
+              systemd.
+            </li>
+            <li>
+              <strong>
+                Los archivos drop-in permiten personalizar servicios sin
+                modificar su unidad principal.
+              </strong>
+              La incorporación de <code>override.conf</code> permite ampliar la
+              configuración de <code>m4-demo.service</code> mediante una
+              variable de entorno, conservando el archivo original. La
+              comprobación del valor <code>APP_MODO=produccion</code> en los
+              mensajes del proceso confirma que la personalización se aplica
+              correctamente.
+            </li>
+            <li>
+              <strong>
+                La activación durante el arranque y la ejecución de un servicio
+                son operaciones independientes.
+              </strong>
+              Los comandos <code>start</code> y <code>stop</code> controlan su
+              ejecución actual, mientras que <code>enable</code> y
+              <code>disable</code> gestionan los enlaces simbólicos que
+              determinan su activación automática durante el arranque. Por
+              tanto, deshabilitar un servicio no implica detenerlo si ya está en
+              ejecución.
+            </li>
+            <li>
+              <strong>
+                El enmascaramiento permite bloquear la activación de una unidad,
+                pero su retirada no reconstruye automáticamente la configuración
+                anterior.
+              </strong>
+              <code>mask</code> crea un enlace simbólico hacia
+              <code>/dev/null</code>, impidiendo que el servicio pueda
+              iniciarse. <code>unmask</code> elimina ese bloqueo, pero no
+              recupera los enlaces simbólicos que hubieran sido eliminados
+              previamente. La incidencia observada demuestra que, cuando se
+              utilizan enlaces manuales hacia archivos del repositorio, puede
+              ser necesario reconstruirlos para recuperar la unidad.
+            </li>
+          </ul>
+
+          <div class="card" style="margin-top: 1.5rem">
+            <p>
+              <strong>Resumen</strong><br />
+              El laboratorio demuestra cómo systemd gestiona los servicios
+              mediante unidades declarativas: desde la definición y localización
+              de sus archivos hasta la personalización de su configuración y el
+              control de su ciclo de vida. <br />Los experimentos permiten
+              comprobar la precedencia entre directorios, el uso de archivos
+              drop-in y la gestión de los enlaces simbólicos asociados al
+              arranque y al enmascaramiento.
+            </p>
+          </div>
+        </section>
+
         <!-- EVIDENCIAS DE TERMINAL -->
+        <section>
+          <h2>Evidencias de terminal</h2>
+          <h3>Precedencia de unidades</h3>
+          <h4>
+            Configuración del administador en
+            <code>/etc/systemd/system</code>
+          </h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl show -p FragmentPath -p Description m4-precedencia.service
+Description=Origen LIB
+FragmentPath=/etc/systemd/system/m4-precedencia.service</code></pre>
+          <h4>Servicio volátil en <code>/run/systemd/system</code></h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl show -p FragmentPath -p Description m4-precedencia.service
+Description=Origen LIB
+FragmentPath=/run/systemd/system/m4-precedencia.service</code></pre>
+          <h4>Paquete en <code>/lib/systemd/system</code></h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl show -p FragmentPath -p Description m4-precedencia.service
+Description=Origen LIB
+FragmentPath=/usr/lib/systemd/system/m4-precedencia.service</code></pre>
+          <h3>Gestión del ciclo de vida y recuperación del servicio</h3>
+          <h4>
+            Retirada del enmascaramiento e intento de habilitación de la unidad
+          </h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo systemctl unmask m4-demo.service
+Removed "/etc/systemd/system/m4-demo.service".
+<span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo systemctl enable m4-demo.service
+<span style="color: var(--brand-primary);">Failed to enable unit: Unit file m4-demo.service does not exist.</span></code></pre>
+          <h4>Reconstrucción del enlace simbólico</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:/etc/systemd/system$</span> sudo ln -s /home/ricardo/linux-lab/m04/M4C1/m4-demo.service m4-demo.service
+<span class="prompt-symbol">ricardo@ubuntu-lab:/etc/systemd/system$</span> ls -l m4-demo.service
+lrwxrwxrwx 1 root root 48 Dec  7 12:27 <span class="prompt-symbol">m4-demo.service</span> -> /home/ricardo/linux-lab/m04/M4C1/m4-demo.service</code></pre>
+          <h4>Rehabilitación y puesta en marcha del servicio</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:/etc/systemd/system$</span> sudo systemctl enable m4-demo.service
+Created symlink /etc/systemd/system/multi-user.target.wants/m4-demo.service → /home/ricardo/linux-lab/m04/M4C1/m4-demo.service.
+<span class="prompt-symbol">ricardo@ubuntu-lab:/etc/systemd/system$</span> sudo systemctl start m4-demo.service
+<span class="prompt-symbol">ricardo@ubuntu-lab:/etc/systemd/system$</span> systemctl status m4-demo.service
+<span class="prompt-symbol">●</span> m4-demo.service - Servicio de prueba M4C1 Linux Lab
+     Loaded: loaded (/etc/systemd/system/m4-demo.service; <span class="prompt-symbol">enabled</span> preset: <span class="prompt-symbol">enabled</span>))
+    Drop-In: /etc/systemd/system/m4-demo.service.d
+             └─override.conf
+     Active: <span class="prompt-symbol">active (running)</span> since Mon 2026-12-07 12:29:59 UTC; 17s ago
+   Main PID: 4087 (demo_worker.sh)
+      Tasks: 2 (limit: 4600)
+     Memory: 564.0K (peak: 800.0K)
+        CPU: 15ms
+     CGroup: /system.slice/m4-demo.service
+             ├─4087 <span style="color: var(--text-tertiary);">/bin/bash /opt/m4lab/demo_worker.sh</span>
+             └─4089 <span style="color: var(--text-tertiary);">sleep 45</span>
+
+Dec 07 12:29:59 ubuntu-lab systemd[1]: Started m4-demo.service - Servicio de prueba M4C1 Linux Lab.
+Dec 07 12:29:59 ubuntu-lab demo_worker.sh[4087]: 2026-12-07T12:29:59+00:00 - Worker activo [ENV_MODO=produccion]</code></pre>
+        </section>
       </div>
     </main>
 
