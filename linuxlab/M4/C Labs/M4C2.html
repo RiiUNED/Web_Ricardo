@@ -34,7 +34,12 @@
             Laboratorio M4C2 &#45; Ciclo de vida de servicios,
             <code>cgroups</code> y tipos de unidades
           </h1>
-          <p class="lead-text"></p>
+          <p class="lead-text">
+            Investigación experimental del seguimiento de procesos mediante
+            <code>cgroups</code>, modelos de ejecución <code>Type=</code> y
+            gestión de unidades de sincronización, temporización y recursos en
+            <code>systemd</code>.
+          </p>
           <!-- RELEVANCIA OPERATIVA -->
           <section>
             <div class="callout-box">
@@ -42,12 +47,124 @@
             </div>
           </section>
         </header>
+
         <!-- OBJETIVOS -->
+        <section>
+          <h2>Objetivos</h2>
+          <p>
+            El laboratorio seguirá el ciclo de vida de los servicios en
+            <code>systemd</code>, desde el seguimiento de sus procesos mediante
+            <code>cgroups</code> hasta la coordinación de tareas y recursos
+            mediante distintos tipos de unidades.
+          </p>
+
+          <ul class="custom-list">
+            <li>
+              <strong
+                >1. Seguimiento de procesos mediante
+                <code>cgroups</code>.</strong
+              >
+              Examinar cómo <code>systemd</code> agrupa y supervisa los procesos
+              de un servicio y sus descendientes, comprobar su representación en
+              <code>system.slice</code> y comparar el comportamiento de
+              <code>KillMode=control-group</code> y
+              <code>KillMode=process</code>.
+            </li>
+            <li>
+              <strong>2. Modelos de ejecución de servicios.</strong>
+              Comparar los tipos <code>simple</code>, <code>forking</code> y
+              <code>oneshot</code>, analizando cómo determinan la finalización
+              del arranque y el estado resultante del servicio, con y sin
+              <code>RemainAfterExit=yes</code>.
+            </li>
+            <li>
+              <strong>3. Automatización mediante unidades timer.</strong>
+              Configurar una pareja <code>.timer</code> y <code>.service</code>,
+              programar ejecuciones periódicas y comprobar su planificación y
+              resultados mediante <code>systemctl list-timers</code> y los
+              registros de ejecución.
+            </li>
+            <li>
+              <strong>4. Unidades de sincronización e infraestructura.</strong>
+              Examinar la función de las unidades <code>.target</code> como
+              puntos de sincronización del sistema e identificar cómo
+              <code>systemd</code> representa los dispositivos y puntos de
+              montaje mediante unidades <code>.device</code>,
+              <code>.mount</code> y <code>.automount</code>.
+            </li>
+          </ul>
+        </section>
 
         <!-- PREPARACIÓN DEL LABORATORIO -->
+        <section>
+          <h2>Preparación del laboratorio</h2>
+          <p>
+            Se preparan dos scripts en <code>/opt/m4lab</code> para comprobar el
+            seguimiento de procesos hijos mediante <code>cgroups</code> y la
+            ejecución de tareas puntuales y periódicas mediante unidades
+            <code>.service</code> y <code>.timer</code>.
+          </p>
+          <h3><code>spawn_workers.sh</code></h3>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> cat /opt/m4lab/spawn_workers.sh
+#!/bin/bash
+sleep 3600 &
+sleep 3600 &
+echo "Proceso padre PID=$$ con hijos lanzados en segundo plano"
+wait</code></pre>
+
+          <p>
+            <code>spawn_workers.sh</code> inicia dos procesos
+            <code>sleep</code> en segundo plano, que permanecen activos durante
+            una hora. El proceso padre muestra su PID y ejecuta
+            <code>wait</code> para mantenerse activo mientras espera la
+            finalización de sus dos hijos.
+            <u
+              >Esto permite observar la jerarquía de procesos y su agrupación
+              dentro del <code>cgroup</code> del servicio</u
+            >.
+          </p>
+          <h3><code>audit_task.sh</code></h3>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> cat /opt/m4lab/audit_task.sh
+#!/bin/bash
+echo "$(date -Iseconds) - Ejecucion de auditoria M4C2 completada" >> /var/log/m4-audit.log</code></pre>
+
+          <p>
+            <code>audit_task.sh</code> ejecuta una tarea puntual: obtiene la
+            fecha y hora en formato ISO 8601 y añade un mensaje de finalización
+            al archivo <code>/var/log/m4-audit.log</code>.
+            <u
+              >Se utilizará para comprobar el comportamiento de los servicios
+              <code>Type=oneshot</code> y su activación periódica mediante una
+              unidad <code>.timer</code></u
+            >.
+          </p>
+
+          <div class="card" style="margin-top: 1.5rem">
+            <p>
+              <strong>Observación</strong><br />
+              Ambos scripts se ejecutan mediante unidades dedicadas al
+              laboratorio M4C2.
+            </p>
+            <p>
+              <code>audit_task.sh</code> utiliza los privilegios de
+              <code>root</code>, aplicados por defecto por systemd al no definir
+              <code>User=</code>, para poder escribir en
+              <code>/var/log</code> sin modificar permisos. Se mantiene esta
+              configuración para simplificar el laboratorio y centrarlo en el
+              funcionamiento de las unidades.
+            </p>
+          </div>
+        </section>
 
         <!-- EXPERIMENTOS -->
+
         <!-- EXPERIMENTO 1 -->
+        <section>
+          <h2>
+            Experimento 1 - Seguimiento de procesos hijos mediante
+            <code>cgroups</code> y <code>KillMode</code>
+          </h2>
+        </section>
 
         <!-- EXPERIMENTO 2 -->
 
