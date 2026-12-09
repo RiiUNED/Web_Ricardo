@@ -43,7 +43,59 @@
           <!-- RELEVANCIA OPERATIVA -->
           <section>
             <div class="callout-box">
+              <span class="tag">systemd</span>
+              <span class="tag">cgroups</span>
+              <span class="tag">process-management</span>
+              <span class="tag">service-lifecycle</span>
+              <span class="tag">service-types</span>
+              <span class="tag">timers</span>
+              <span class="tag">system-targets</span>
+              <span class="tag">mount-management</span>
+
               <h3>&gt;_ Relevancia Operativa</h3>
+              <p>
+                Este laboratorio investiga cómo <code>systemd</code> supervisa
+                los procesos asociados a los servicios y controla su ciclo de
+                vida mediante unidades <code>.service</code>. Se analiza la
+                agrupación de procesos principales y descendientes mediante
+                <code>cgroups</code>, así como el comportamiento de
+                <code>KillMode=control-group</code> al detener una unidad,
+                comprobando que todos sus procesos finalizan conjuntamente.
+              </p>
+              <p style="margin-top: 0.75rem">
+                También se estudian los distintos modelos de ejecución definidos
+                mediante <code>Type=</code>, diferenciando los servicios que
+                mantienen un proceso en ejecución de las tareas puntuales
+                <code>oneshot</code>. La incorporación de
+                <code>RemainAfterExit=yes</code> permite comprobar cómo
+                <code>systemd</code> conserva el estado activo de una unidad
+                después de finalizar su comando, mientras que la inspección de
+                <code>Type=forking</code> y <code>PIDFile</code> permite
+                reconocer el modelo utilizado por servicios que se ejecutan en
+                segundo plano.
+              </p>
+              <p style="margin-top: 0.75rem">
+                Desde el punto de vista de la automatización, se configura una
+                unidad
+                <code>.timer</code> vinculada a un servicio
+                <code>.service</code>
+                para programar tareas periódicas sin mantener un proceso
+                dedicado a controlar los intervalos. La consulta de la
+                planificación y de los registros de ejecución permite verificar
+                las activaciones, supervisar su estado y comprobar la
+                realización efectiva de las tareas.
+              </p>
+              <p style="margin-top: 0.75rem">
+                Finalmente, se examinan las unidades <code>.target</code> como
+                puntos de sincronización y se identifican las relaciones de
+                dependencia, orden e incompatibilidad entre unidades. La
+                inspección de las unidades <code>.mount</code> y
+                <code>.device</code> permite reconocer cómo
+                <code>systemd</code> representa los sistemas de archivos y los
+                dispositivos del sistema, incluyendo la generación automática de
+                unidades de montaje a partir de <code>/etc/fstab</code> mediante
+                <code>systemd-fstab-generator</code>.
+              </p>
             </div>
           </section>
         </header>
@@ -164,19 +216,745 @@ echo "$(date -Iseconds) - Ejecucion de auditoria M4C2 completada" >> /var/log/m4
             Experimento 1 - Seguimiento de procesos hijos mediante
             <code>cgroups</code> y <code>KillMode</code>
           </h2>
+          <h3>Hipótesis</h3>
+          <p>
+            Se espera que <code>systemd</code> agrupe el proceso principal del
+            servicio y sus procesos hijos dentro de un mismo
+            <code>cgroup</code>, independientemente de su relación jerárquica.
+          </p>
+          <p>
+            Al detener el servicio con <code>KillMode=control-group</code>,
+            deberán finalizar todos sus procesos, evitando que queden
+            subprocesos ejecutándose fuera del ciclo de vida de la unidad.
+          </p>
+
+          <h3>Preparación del experimento</h3>
+          <p>
+            Creación del archivo <code>m4-cgroup.service</code> con las
+            secciones fundamentales <code>[Unit]</code>,
+            <code>[Service]</code> e <code>[Install]</code>, configurando la
+            ejecución del script <code>spawn_workers.sh</code> y la gestión de
+            sus procesos mediante <code>cgroups</code>.
+          </p>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> cat linux-lab/m04/M4C2/m4-cgroup.service
+[Unit]
+Description=M4C2. Prueba de seguimiento de procesos con cgroups
+[Service]
+Type=simple
+ExecStart=/opt/m4lab/spawn_workers.sh
+KillMode=control-group
+[Install]
+WantedBy=multi-user.target</code></pre>
+
+          <h4>Interpretación</h4>
+          <p>
+            <u>Sección [Unit]</u>. Identifica el servicio mediante
+            <code>Description</code>, indicando su finalidad dentro del
+            laboratorio M4C2.
+          </p>
+          <p>
+            <u>Sección [Service]</u>. Define cómo se ejecuta y supervisa el
+            proceso. <code>Type=simple</code> indica que systemd considera
+            iniciado el servicio cuando pone en ejecución el proceso
+            especificado en <code>ExecStart</code>.
+            <code>KillMode=control-group</code> establece que, al detenerlo,
+            systemd actúe sobre todos los procesos pertenecientes al grupo de
+            control del servicio.
+          </p>
+          <p>
+            <u>Sección [Install]</u>. Establece mediante
+            <code>WantedBy=multi-user.target</code> la relación necesaria para
+            habilitar el servicio durante el arranque en modo multiusuario. Esta
+            configuración se aplica al ejecutar <code>systemctl enable</code>.
+          </p>
+          <div class="card">
+            <strong>Observación</strong>. Se crea un enlace simbólico desde
+            <code>/etc/systemd/system/m4-cgroup.service</code> al archivo del
+            repositorio, evitando mantener dos copias independientes de la
+            unidad y facilitando su edición y mantenimiento.
+            <pre
+              style="margin-top: 0.75rem"
+            ><code><span class="prompt-symbol">ricardo@ubuntu-lab:/etc/systemd/system$</span> ls -l m4-cgroup.service
+lrwxrwxrwx 1 root root 50 Dec  9 06:47 <span class="prompt-symbol">m4-cgroup.service</span> -> /home/ricardo/linux-lab/m04/M4C2/m4-cgroup.service</code></pre>
+          </div>
+
+          <h3>Intervención</h3>
+          <h4>1. Inicio del servicio</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo systemctl start m4-cgroup.service</code></pre>
+          <h4>2. Inspección del árbol de grupos de control del servicio</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemd-cgls /system.slice/m4-cgroup.service
+CGroup /system.slice/m4-cgroup.service:
+├─<span style="color: var(--text-tertiary);">2734 /bin/bash /opt/m4lab/spawn_workers.sh</span>
+├─<span style="color: var(--text-tertiary);">2735 sleep 3600</span>
+└─<span style="color: var(--text-tertiary);">2736 sleep 3600</span></code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status m4-cgroup.service
+<span class="prompt-symbol">●</span> m4-cgroup.service - M4C2. Prueba de seguimiento de procesos con cgroups
+     Loaded: loaded (/etc/systemd/system/m4-cgroup.service; linked; preset: <span class="prompt-symbol">enabled</span>)
+     Active: <span class="prompt-symbol">active (running)</span> since Wed 2026-12-09 06:57:26 UTC; 1min 15s ago
+   Main PID: 2734 (spawn_workers.s)
+      Tasks: 3 (limit: 4600)
+     Memory: 824.0K (peak: 1.2M)
+        CPU: 16ms
+     CGroup: /system.slice/m4-cgroup.service
+             ├─<span style="color: var(--text-tertiary);">2734 /bin/bash /opt/m4lab/spawn_workers.sh</span>
+             ├─<span style="color: var(--text-tertiary);">2735 sleep 3600</span>
+             └─<span style="color: var(--text-tertiary);">2736 sleep 3600</span>
+
+Dec 09 06:57:26 ubuntu-lab systemd[1]: Started m4-cgroup.service - M4C2. Prueba de seguimiento de procesos con cgroups.
+Dec 09 06:57:26 ubuntu-lab spawn_workers.sh[2734]: Proceso padre PID=2734 con hijos lanzados en segundo plano</code></pre>
+          <h4>
+            3. Verificación del directorio físico en el sistema de archivos
+            virtual del kernel
+          </h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> cat /sys/fs/cgroup/system.slice/m4-cgroup.service/cgroup.procs
+2734
+2735
+2736</code></pre>
+          <h4>4. Detención del servicio</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo systemctl stop m4-cgroup.service</code></pre>
+          <h4>5. Chequeos</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status m4-cgroup.service
+○ m4-cgroup.service - M4C2. Prueba de seguimiento de procesos con cgroups
+     Loaded: loaded (/etc/systemd/system/m4-cgroup.service; linked; preset: <span class="prompt-symbol">enabled</span>
+     Active: inactive (dead)
+
+Dec 09 06:57:26 ubuntu-lab systemd[1]: Started m4-cgroup.service - M4C2. Prueba de seguimiento de procesos con cgroups.
+Dec 09 06:57:26 ubuntu-lab spawn_workers.sh[2734]: Proceso padre PID=2734 con hijos lanzados en segundo plano
+Dec 09 07:06:49 ubuntu-lab systemd[1]: Stopping m4-cgroup.service - M4C2. Prueba de seguimiento de procesos con cgroups...
+Dec 09 07:06:49 ubuntu-lab systemd[1]: m4-cgroup.service: Deactivated successfully.
+Dec 09 07:06:49 ubuntu-lab systemd[1]: Stopped m4-cgroup.service - M4C2. Prueba de seguimiento de procesos con cgroups.</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> pgrep -af "sleep 3600"</code></pre>
+          <h3>Interpretación</h3>
+          <p>
+            <u>Seguimiento mediante cgroups</u>. La salida de
+            <code>systemd-cgls</code> muestra que el proceso Bash principal y
+            sus dos procesos hijos <code>sleep</code> pertenecen al mismo grupo
+            de control, <code>/system.slice/m4-cgroup.service</code>. La
+            consulta de <code>cgroup.procs</code> confirma esta pertenencia
+            mediante sus tres PID. Esto demuestra que <code>systemd</code> puede
+            supervisar el conjunto de procesos del servicio sin depender
+            exclusivamente de la relación padre-hijo.
+          </p>
+          <p>
+            <u>Terminación del servicio</u>. La directiva
+            <code>KillMode=control-group</code> hace que, al detener la unidad,
+            systemd envíe las señales de terminación a todos los procesos de su
+            grupo de control. El estado <code>inactive (dead)</code> y la
+            ausencia de resultados en <code>pgrep</code> confirman que tanto el
+            proceso principal como sus dos procesos hijos han finalizado.
+          </p>
+          <div class="card" style="margin-top: 1.5rem">
+            <p>
+              <strong>Conclusión</strong><br />
+              Los <code>cgroups</code> permiten a <code>systemd</code> gestionar
+              conjuntamente todos los procesos asociados a un servicio,
+              independientemente de su relación jerárquica.
+              <u
+                >Esto evita que queden procesos residuales ejecutándose después
+                de detener la unidad</u
+              >.
+            </p>
+          </div>
         </section>
 
         <!-- EXPERIMENTO 2 -->
+        <section>
+          <h2>
+            Experimento 2 - Análisis de comportamientos según <code>Type=</code>
+          </h2>
+          <h3>Hipótesis</h3>
+          <p>
+            Se espera que <code>Type=oneshot</code> mantenga la operación de
+            inicio pendiente hasta que finalice el comando definido en
+            <code>ExecStart</code>.
+          </p>
+          <p>
+            Sin <code>RemainAfterExit=yes</code>, el servicio pasará a
+            <code>inactive (dead)</code> tras una ejecución correcta. Al añadir
+            esta directiva, permanecerá en estado <code>active (exited)</code>,
+            aunque el proceso ya haya finalizado.
+          </p>
+
+          <h3>Preparación del experimento</h3>
+          <p>
+            Creación del archivo <code>m4-oneshot.service</code> con las
+            secciones fundamentales <code>[Unit]</code> y
+            <code>[Service]</code>, configurando la ejecución puntual del script
+            <code>audit_task.sh</code> mediante <code>Type=oneshot</code>.
+          </p>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> cat linux-lab/m04/M4C2/m4-oneshot.service
+[Unit]
+Description=M4C2. Prueba de servicio Type=oneshot
+[Service]
+Type=oneshot
+ExecStart=/opt/m4lab/audit_task.sh</code></pre>
+
+          <h4>Interpretación</h4>
+          <p>
+            <u>Sección [Unit]</u>. Identifica el servicio mediante
+            <code>Description</code>, indicando su finalidad dentro del
+            laboratorio M4C2.
+          </p>
+          <p>
+            <u>Sección [Service]</u>. Define la ejecución puntual del script.
+            <code>Type=oneshot</code> indica que <code>systemd</code> espera a
+            que finalice el comando especificado en <code>ExecStart</code> antes
+            de completar la operación de inicio. Al no incluir inicialmente
+            <code>RemainAfterExit=yes</code>, el servicio pasará a
+            <code>inactive (dead)</code> cuando termine correctamente.
+          </p>
+          <div class="card">
+            <strong>Observación</strong>. Se utiliza un enlace simbólico desde
+            <code>/etc/systemd/system/m4-oneshot.service</code> al archivo del
+            repositorio, evitando mantener dos copias independientes de la
+            unidad y facilitando su edición y mantenimiento.
+            <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:/etc/systemd/system$</span> ls -l m4-oneshot.service
+lrwxrwxrwx 1 root root 51 Dec  9 07:45 <span class="prompt-symbol">m4-oneshot.service</span> -> /home/ricardo/linux-lab/m04/M4C2/m4-oneshot.service</code></pre>
+          </div>
+          <h3>Intervención</h3>
+          <h4>1. <code>Type=oneshot</code></h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:/$</span> sudo systemctl start m4-oneshot.service
+<span class="prompt-symbol">ricardo@ubuntu-lab:/$</span> systemctl status m4-oneshot.service
+○ m4-oneshot.service - M4C2. Prueba de servicio Type=oneshot
+     Loaded: loaded (/etc/systemd/system/m4-oneshot.service; linked; preset: <span class="prompt-symbol">enabled</span>)
+     Active: inactive (dead)
+
+Dec 09 07:59:31 ubuntu-lab systemd[1]: Starting m4-oneshot.service - M4C2. Prueba de servicio Type=oneshot...
+Dec 09 07:59:31 ubuntu-lab systemd[1]: m4-oneshot.service: Deactivated successfully.
+Dec 09 07:59:31 ubuntu-lab systemd[1]: Finished m4-oneshot.service - M4C2. Prueba de servicio Type=oneshot.</code></pre>
+          <h4>2. <code>RemainAfterExit=yes</code></h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4-oneshot.service
+<span class="prompt-symbol"># /etc/systemd/system/m4-oneshot.service</span>
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=M4C2. Prueba de servicio Type=oneshot
+[Service]
+Type=oneshot
+ExecStart=/opt/m4lab/audit_task.sh
+
+<span class="prompt-symbol"># /etc/systemd/system/m4-oneshot.service.d/override.conf</span>
+[Service]
+RemainAfterExit=yes</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo systemctl daemon-reload
+<span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo systemctl start m4-oneshot.service
+<span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status m4-oneshot.service
+<span class="prompt-symbol">●</span> m4-oneshot.service - M4C2. Prueba de servicio Type=oneshot
+     Loaded: loaded (/etc/systemd/system/m4-oneshot.service; linked; preset: <span class="prompt-symbol">enabled</span>)
+    Drop-In: /etc/systemd/system/m4-oneshot.service.d
+             └─override.conf
+     Active: <span class="prompt-symbol">active (exited)</span> since Wed 2026-12-09 08:25:26 UTC; 5s ago
+    Process: 3370 ExecStart=/opt/m4lab/audit_task.sh (code=exited, status=0/SUCCESS)
+   Main PID: 3370 (code=exited, status=0/SUCCESS)
+        CPU: 9ms
+
+Dec 09 08:25:26 ubuntu-lab systemd[1]: Starting m4-oneshot.service - M4C2. Prueba de servicio Type=oneshot...
+Dec 09 08:25:26 ubuntu-lab systemd[1]: Finished m4-oneshot.service - M4C2. Prueba de servicio Type=oneshot.</code></pre>
+          <h4>3. <code>Type=forking</code></h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl show -p Type,PIDFile iscsid.service
+Type=forking
+PIDFile=/run/iscsid.pid</code></pre>
+          <h3>Interpretación</h3>
+          <p>
+            <u>Ejecución con Type=oneshot</u>. La primera ejecución termina
+            correctamente y el servicio pasa a <code>inactive (dead)</code>.
+            Esto confirma que <code>systemd</code> espera a que finalice el
+            comando de <code>ExecStart</code> antes de completar la operación de
+            inicio. Al no definir <code>RemainAfterExit=yes</code>, la unidad no
+            permanece activa una vez finalizada la tarea.
+          </p>
+          <p>
+            <u>Persistencia del estado activo</u>. La incorporación de
+            <code>RemainAfterExit=yes</code> mediante un archivo
+            <em>drop-in</em> modifica el comportamiento sin alterar la unidad
+            original. Tras una nueva ejecución, el servicio permanece en
+            <code>active (exited)</code>, aunque el proceso haya terminado. Los
+            códigos <code>code=exited</code> y
+            <code>status=0/SUCCESS</code> confirman que la tarea finalizó
+            correctamente.
+          </p>
+          <p>
+            <u>Comparación con Type=forking</u>. La unidad nativa
+            <code>iscsid.service</code> utiliza <code>Type=forking</code> y
+            declara <code>/run/iscsid.pid</code> como archivo PID. Este modelo
+            permite a <code>systemd</code> identificar el proceso principal de
+            un demonio que se bifurca y continúa ejecutándose en segundo plano,
+            a diferencia de <code>oneshot</code>, orientado a tareas que
+            finalizan.
+          </p>
+          <div class="card" style="margin-top: 1.5rem">
+            <p>
+              <strong>Conclusión</strong><br />
+              <code>Type=oneshot</code> permite ejecutar tareas de
+              administración puntuales, como preparar directorios o aplicar
+              reglas de red.
+              <u
+                >Al combinarlo con <code>RemainAfterExit=yes</code>, systemd
+                conserva la unidad en estado activo después de finalizar el
+                comando</u
+              >, lo que permite representar como activa una configuración o
+              preparación que ya se ha completado.
+            </p>
+          </div>
+        </section>
 
         <!-- EXPERIMENTO 3-->
+        <section>
+          <h2>Experimento 3 - Unidades <code>.timer</code></h2>
+          <h3>Preparación del experimento</h3>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4-oneshot.service
+<span class="prompt-symbol"># /etc/systemd/system/m4-oneshot.service</span>
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=M4C2. Prueba de servicio Type=oneshot
+<span style="color: var(--brand-primary);">[Service]</span>
+Type=oneshot
+ExecStart=/opt/m4lab/audit_task.sh</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4-oneshot.timer
+<span class="prompt-symbol"># /etc/systemd/system/m4-oneshot.timer</span>
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=M4C2. Temporizador de auditoria cada minuto
+<span style="color: var(--brand-primary);">[Timer]</span>
+OnBootSec=30s
+OnUnitActiveSec=1min
+Unit=m4-oneshot.service
+<span style="color: var(--brand-primary);">[Install]</span>
+WantedBy=timers.target</code></pre>
+          <h4>Interpretación</h4>
+          <p>
+            <u>Configuración del temporizador</u>. La unidad
+            <code>m4-oneshot.timer</code> establece una primera activación 30
+            segundos después del arranque del sistema mediante
+            <code>OnBootSec=30s</code>. A partir de la primera ejecución,
+            <code>OnUnitActiveSec=1min</code> programa nuevas activaciones cada
+            minuto, asociadas al servicio
+            <code>m4-oneshot.service</code> mediante <code>Unit=</code>.
+          </p>
+          <p>
+            <u>Integración con el servicio</u>. El temporizador no ejecuta
+            directamente el script, sino que activa la unidad
+            <code>.service</code> vinculada. De este modo, se reutiliza el
+            servicio <code>Type=oneshot</code> del experimento anterior para
+            ejecutar la tarea de auditoría de forma periódica.
+          </p>
+          <p>
+            <u>Integración en el arranque</u>. La directiva
+            <code>WantedBy=timers.target</code> permite habilitar el
+            temporizador para que se incorpore al conjunto de temporizadores
+            gestionados durante el arranque del sistema.
+          </p>
+          <h3>Intervención</h3>
+          <h4>1. Inicio y habilitación del temporizador</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo systemctl daemon-reload
+<span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo systemctl enable --now m4-oneshot.timer
+Created symlink /etc/systemd/system/timers.target.wants/m4-oneshot.timer → /home/ricardo/linux-lab/m04/M4C2/m4-oneshot.timer.</code></pre>
+          <h4>2. Consulta de la planificación activa</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl list-timers m4-oneshot.timer
+NEXT LEFT LAST                          PASSED UNIT             ACTIVATES
+-       - Wed 2026-12-09 10:50:00 UTC 33ms ago m4-oneshot.timer m4-oneshot.service
+
+<strong>1 timers listed.</strong>
+Pass --all to see loaded but inactive timers, too.</code></pre>
+          <h4>3. Comprobación tras más de 1 minuto</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status m4-oneshot.timer
+<span class="prompt-symbol">●</span> m4-oneshot.timer - M4C2. Temporizador de auditoria cada minuto
+     Loaded: loaded (/etc/systemd/system/m4-oneshot.timer; <span class="prompt-symbol">enabled</span> preset: <span class="prompt-symbol">enabled</span>)
+     Active: <span class="prompt-symbol">active (waiting)</span> since Wed 2026-12-09 10:47:40 UTC; 5min ago
+    Trigger: Wed 2026-12-09 10:53:21 UTC; 35s left
+   Triggers: ● m4-oneshot.service
+
+Dec 09 10:47:40 ubuntu-lab systemd[1]: Started m4-oneshot.timer - M4C2. Temporizador de auditoria cada minuto.</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> cat /var/log/m4-audit.log
+2026-12-09T10:47:40+00:00 - Ejecucion de auditoria M4C2 completada
+2026-12-09T10:48:52+00:00 - Ejecucion de auditoria M4C2 completada
+2026-12-09T10:50:00+00:00 - Ejecucion de auditoria M4C2 completada
+2026-12-09T10:51:11+00:00 - Ejecucion de auditoria M4C2 completada
+2026-12-09T10:52:21+00:00 - Ejecucion de auditoria M4C2 completada</code></pre>
+          <h4>4. Detención y deshabilitación del temporizador</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo systemctl disable --now m4-oneshot.timer
+Removed "/etc/systemd/system/timers.target.wants/m4-oneshot.timer".
+Removed "/etc/systemd/system/m4-oneshot.timer".</code></pre>
+          <h3>Interpretación</h3>
+          <p>
+            <u>Planificación de ejecuciones</u>. La unidad
+            <code>m4-oneshot.timer</code> activa el servicio
+            <code>m4-oneshot.service</code> de acuerdo con los intervalos
+            configurados. La salida de <code>systemctl list-timers</code>
+            permite consultar la última activación y la siguiente ejecución
+            programada.
+          </p>
+          <p>
+            <u>Supervisión del temporizador</u>. El estado
+            <code>active (waiting)</code> confirma que el temporizador permanece
+            activo y a la espera de su siguiente activación. La referencia
+            <code>Triggers</code> identifica el servicio asociado, mientras que
+            las entradas de <code>/var/log/m4-audit.log</code> confirman que la
+            tarea se ha ejecutado repetidamente.
+          </p>
+          <p>
+            <u>Detención y deshabilitación</u>. La opción
+            <code>--now</code> detiene el temporizador y
+            <code>disable</code> elimina su habilitación para el arranque. La
+            salida confirma la eliminación de los enlaces simbólicos utilizados
+            para su activación.
+          </p>
+          <div class="card" style="margin-top: 1.5rem">
+            <p>
+              <strong>Observación</strong><br />
+              Las marcas de tiempo de <code>/var/log/m4-audit.log</code>
+              muestran pequeñas variaciones entre ejecuciones, aunque el
+              intervalo configurado sea de un minuto mediante
+              <code>OnUnitActiveSec=1min</code>. <br />La planificación de
+              <code>systemd</code> no garantiza una ejecución con precisión
+              exacta de reloj. Los tiempos efectivos dependen también de la
+              disponibilidad del sistema y de la duración de las tareas.
+            </p>
+          </div>
+        </section>
 
         <!-- EXPERIMENTO 4 -->
+        <section>
+          <h2>
+            Experimento 4 - Unidades de sincronización <code>.target</code> e
+            infraestructura <code>.mount</code> y <code>.device</code>
+          </h2>
+          <h3>Intervención</h3>
+          <h4>1. Objetivo de arranque predeterminado del servidor</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl get-default
+graphical.target</code></pre>
+          <h4>
+            2. Estructura y dependencias de <code>multi-user.target</code>
+          </h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat multi-user.target
+<span class="prompt-symbol"># /usr/lib/systemd/system/multi-user.target</span>
+<span style="color: var(--text-tertiary);">#  SPDX-License-Identifier: LGPL-2.1-or-later
+#
+#  This file is part of systemd.
+#
+#  systemd is free software; you can redistribute it and/or modify it
+#  under the terms of the GNU Lesser General Public License as published by
+#  the Free Software Foundation; either version 2.1 of the License, or
+#  (at your option) any later version.</span>
 
-        <!-- TABLA RESUMEN -->
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=Multi-User System
+Documentation=man:systemd.special(7)
+Requires=basic.target
+Conflicts=rescue.service rescue.target
+After=basic.target rescue.service rescue.target
+AllowIsolate=yes</code></pre>
+          <h4>3. Unidades de montaje</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl list-units --type=mount
+  UNIT                          LOAD   ACTIVE SUB     DESCRIPTION
+  -.mount                       loaded active mounted Root Mount
+  boot.mount                    loaded active mounted /boot
+  dev-hugepages.mount           loaded active mounted Huge Pages File System
+  dev-mqueue.mount              loaded active mounted POSIX Message Queue File System
+  mnt-m3data.mount              loaded active mounted /mnt/m3data
+  proc-sys-fs-binfmt_misc.mount loaded active mounted Arbitrary Executable File Formats File System
+  run-user-1000.mount           loaded active mounted /run/user/1000
+  sys-fs-fuse-connections.mount loaded active mounted FUSE Control File System
+  sys-kernel-config.mount       loaded active mounted Kernel Configuration File System
+  sys-kernel-debug.mount        loaded active mounted Kernel Debug File System
+  sys-kernel-tracing.mount      loaded active mounted Kernel Trace File System
+
+<span style="color: var(--text-tertiary);">Legend: LOAD   → Reflects whether the unit definition was properly loaded.
+        ACTIVE → The high-level unit activation state, i.e. generalization of SUB.
+        SUB    → The low-level unit activation state, values depend on unit type.</span>
+
+<strong>11 loaded units listed.</strong> <span style="color: var(--text-tertiary);">Pass --all to see loaded but inactive units, too.
+To show all installed unit files use 'systemctl list-unit-files'.</span></code></pre>
+          <h4>4. Algunas unidades de dispositivo activas en el sistema</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl list-units --type=device | head -n 5
+  UNIT                                                                                     LOAD   ACTIVE SUB     DESCRIPTION
+  sys-devices-pci0000:00-0000:00:01.1-ata2-host1-target1:0:0-1:0:0:0-block-sr0.device      loaded active plugged VBOX_CD-ROM
+  sys-devices-pci0000:00-0000:00:03.0-net-enp0s3.device                                    loaded active plugged 82540EM Gigabit Ethernet Controller (PRO/1000 MT Desktop Adapter)
+  sys-devices-pci0000:00-0000:00:05.0-sound-card0-controlC0.device                         loaded active plugged /sys/devices/pci0000:00/0000:00:05.0/sound/card0/controlC0
+  sys-devices-pci0000:00-0000:00:0d.0-ata3-host2-target2:0:0-2:0:0:0-block-sda-sda1.device loaded active plugged VBOX_HARDDISK 1</code></pre>
+          <h4>5. inspección de la unidad de montaje <code>.mount</code></h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status -- -.mount
+<span class="prompt-symbol">●</span> -.mount - Root Mount
+     Loaded: loaded (/etc/fstab; generated)
+     Active: <span class="prompt-symbol">active (mounted)</span> since Wed 2026-12-09 06:39:23 UTC; 6h ago
+      Where: /
+       What: /dev/mapper/ubuntu--vg-ubuntu--lv
+       Docs: man:fstab(5)
+             man:systemd-fstab-generator(8)
+
+Notice: journal has been rotated since unit was started, output may be incomplete.</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat -- -.mount
+<span class="prompt-symbol"># /run/systemd/generator/-.mount</span>
+<span style="color: var(--text-tertiary);"># Automatically generated by systemd-fstab-generator</span>
+
+<span style="color: var(--brand-primary);">[Unit]</span>
+Documentation=man:fstab(5) man:systemd-fstab-generator(8)
+SourcePath=/etc/fstab
+Before=local-fs.target
+After=blockdev@dev-disk-by\x2did-dm\x2duuid\x2dLVM\x2d6ZdqdKpqBsBhL4ikOqEy5qMocbffx446ZsTkcEB9dFjsWzMIJVX3UYdYeNn2mnus.target
+
+<span style="color: var(--brand-primary);">[Mount]</span>
+What=/dev/disk/by-id/dm-uuid-LVM-6ZdqdKpqBsBhL4ikOqEy5qMocbffx446ZsTkcEB9dFjsWzMIJVX3UYdYeNn2mnus
+Where=/
+Type=ext4</code></pre>
+          <h3>Interpretación</h3>
+          <p>
+            <u>Objetivo de arranque y sincronización</u>. El resultado de
+            <code>systemctl get-default</code> identifica
+            <code>graphical.target</code> como objetivo predeterminado del
+            sistema. La inspección de <code>multi-user.target</code> muestra
+            cómo se establecen sus dependencias y relaciones de orden: requiere
+            <code>basic.target</code>, se inicia después de este y entra en
+            conflicto con los objetivos de recuperación
+            <code>rescue.service</code> y <code>rescue.target</code>.
+          </p>
+          <p>
+            <u>Unidades de montaje</u>. La salida de
+            <code>systemctl list-units --type=mount</code> permite identificar
+            los sistemas de archivos montados y su estado. Entre ellos aparece
+            <code>mnt-m3data.mount</code>, correspondiente al punto de montaje
+            utilizado en los laboratorios anteriores.
+          </p>
+          <p>
+            <u>Unidades de dispositivo</u>. La consulta de
+            <code>systemctl list-units --type=device</code> muestra dispositivos
+            reconocidos por <code>systemd</code>, como la unidad de red
+            <code>enp0s3.device</code>, el disco virtual
+            <code>sda-sda1.device</code> y la unidad óptica
+            <code>sr0.device</code>. El estado <code>active (plugged)</code>
+            indica que el dispositivo está presente y reconocido por el sistema.
+          </p>
+          <p>
+            <u>Generación de unidades de montaje</u>. La unidad
+            <code>-.mount</code> representa el sistema de archivos raíz
+            (<code>/</code>). Su estado <code>active (mounted)</code> confirma
+            que está montado, mientras que la indicación
+            <code>generated</code> muestra que su definición ha sido creada
+            automáticamente por <code>systemd-fstab-generator</code> a partir de
+            <code>/etc/fstab</code>. La unidad generada establece además su
+            orden de ejecución respecto a <code>local-fs.target</code>
+            y la dependencia del dispositivo de bloques correspondiente.
+          </p>
+        </section>
+
+        <!-- TABLA RESUMEN DEL CICLO DE VIDA Y TIPOS DE UNIDADES SYSTEMD -->
+        <section>
+          <h2>Resumen del ciclo de vida y tipos de unidades systemd</h2>
+
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Herramienta / Elemento</th>
+                  <th>Función</th>
+                  <th>Resultado o evidencia obtenida</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>cgroups</code> / <code>systemd-cgls</code></td>
+                  <td>
+                    Agrupación y seguimiento de los procesos asociados a una
+                    unidad de servicio.
+                  </td>
+                  <td>
+                    Identificación del proceso principal y sus procesos hijos
+                    dentro del mismo grupo de control. Comprobación de su
+                    terminación conjunta mediante
+                    <code>KillMode=control-group</code> al detener el servicio.
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Type=oneshot</code> /
+                    <code>RemainAfterExit</code>
+                  </td>
+                  <td>
+                    Control del estado de una unidad cuya tarea finaliza al
+                    terminar el comando de inicio.
+                  </td>
+                  <td>
+                    Verificación de los estados <code>inactive (dead)</code> y
+                    <code>active (exited)</code> según la configuración de
+                    <code>RemainAfterExit=yes</code>. Inspección de
+                    <code>Type=forking</code> y <code>PIDFile</code> en un
+                    servicio del sistema.
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>.timer</code> / <code>systemctl list-timers</code>
+                  </td>
+                  <td>
+                    Programación de la activación periódica de servicios
+                    mediante unidades temporizadoras.
+                  </td>
+                  <td>
+                    Configuración de <code>OnBootSec</code> y
+                    <code>OnUnitActiveSec</code> para ejecutar periódicamente
+                    <code>m4-oneshot.service</code>. Comprobación de las
+                    ejecuciones mediante las marcas de tiempo del registro
+                    <code>/var/log/m4-audit.log</code>.
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>.target</code> / <code>.mount</code> /
+                    <code>.device</code>
+                  </td>
+                  <td>
+                    Organización de los objetivos de sincronización del sistema
+                    e identificación de unidades de montaje y dispositivos.
+                  </td>
+                  <td>
+                    Inspección de <code>graphical.target</code> como objetivo de
+                    arranque predeterminado y de las dependencias de
+                    <code>multi-user.target</code>. <br />Identificación de
+                    unidades de montaje y dispositivos activos, y análisis de
+                    <code>-.mount</code>, generada automáticamente a partir de
+                    <code>/etc/fstab</code>.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
 
         <!-- CONCLUSIONES GENERALES -->
+        <section>
+          <h2>Conclusiones</h2>
+          <ul class="custom-list">
+            <li>
+              <strong>
+                Systemd utiliza <code>cgroups</code> para agrupar y supervisar
+                los procesos asociados a un servicio.
+              </strong>
+              La inspección de <code>m4-cgroup.service</code> permite
+              identificar el proceso principal y sus procesos hijos dentro del
+              mismo grupo de control. La configuración
+              <code>KillMode=control-group</code>
+              garantiza que, al detener el servicio, se terminen todos los
+              procesos pertenecientes a ese grupo, no únicamente el proceso
+              principal.
+            </li>
+            <li>
+              <strong>
+                El tipo de servicio determina cómo interpreta systemd la
+                finalización del proceso de inicio.
+              </strong>
+              Con <code>Type=oneshot</code>, systemd espera a que termine el
+              comando definido en <code>ExecStart</code>. Sin
+              <code>RemainAfterExit=yes</code>, la unidad pasa a
+              <code>inactive (dead)</code>; al habilitar esta opción, permanece
+              en <code>active (exited)</code>, aunque el proceso ya haya
+              finalizado. La inspección de <code>Type=forking</code> y
+              <code>PIDFile</code>
+              permite identificar otro mecanismo de seguimiento, utilizado por
+              servicios que se ejecutan en segundo plano.
+            </li>
+            <li>
+              <strong>
+                Las unidades <code>.timer</code> permiten programar la ejecución
+                periódica de servicios sin necesidad de mantener un proceso
+                temporizador propio.
+              </strong>
+              La configuración de <code>OnBootSec</code> y
+              <code>OnUnitActiveSec</code> permite establecer las activaciones
+              temporales de <code>m4-oneshot.service</code>. La consulta de
+              <code>systemctl list-timers</code> y las marcas de tiempo del
+              registro <code>/var/log/m4-audit.log</code> permiten verificar la
+              planificación y las ejecuciones efectivas, así como observar
+              pequeñas variaciones respecto al intervalo configurado.
+            </li>
+            <li>
+              <strong>
+                Las unidades <code>.target</code> organizan la sincronización y
+                las dependencias entre los distintos componentes del sistema.
+              </strong>
+              La inspección de <code>multi-user.target</code> permite
+              identificar las relaciones de dependencia, orden de activación e
+              incompatibilidad declaradas mediante las directivas
+              <code>Requires</code>, <code>After</code> y
+              <code>Conflicts</code>. La consulta de
+              <code>systemctl get-default</code> identifica el objetivo
+              configurado para el arranque predeterminado.
+            </li>
+            <li>
+              <strong>
+                Las unidades <code>.mount</code> y
+                <code>.device</code> representan recursos de almacenamiento y
+                dispositivos reconocidos por systemd.
+              </strong>
+              La consulta de las unidades activas permite identificar los
+              sistemas de archivos montados y los dispositivos presentes. La
+              inspección de
+              <code>-.mount</code> demuestra que
+              <code>systemd-fstab-generator</code> genera automáticamente la
+              unidad correspondiente al sistema de archivos raíz a partir de
+              <code>/etc/fstab</code>, estableciendo además sus relaciones de
+              orden y dependencia.
+            </li>
+          </ul>
+
+          <div class="card" style="margin-top: 1.5rem">
+            <p>
+              <strong>Resumen</strong><br />
+              El laboratorio demuestra cómo systemd gestiona el ciclo de vida de
+              los servicios, realiza el seguimiento de sus procesos y coordina
+              la activación de distintas unidades del sistema. <br />
+              Los experimentos permiten comprobar el comportamiento de
+              <code>cgroups</code>, los tipos de servicio, la planificación
+              mediante temporizadores y las relaciones de sincronización con
+              objetivos, sistemas de archivos y dispositivos.
+            </p>
+          </div>
+        </section>
 
         <!-- EVIDENCIAS DE TERMINAL -->
+        <section>
+          <h2>Evidencias de terminal</h2>
+          <h3>Seguimiento de procesos</h3>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemd-cgls /system.slice/m4-cgroup.service
+CGroup /system.slice/m4-cgroup.service:
+├─<span style="color: var(--text-tertiary);">2734 /bin/bash /opt/m4lab/spawn_workers.sh</span>
+├─<span style="color: var(--text-tertiary);">2735 sleep 3600</span>
+└─<span style="color: var(--text-tertiary);">2736 sleep 3600</span></code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status m4-cgroup.service
+<span class="prompt-symbol">●</span> m4-cgroup.service - M4C2. Prueba de seguimiento de procesos con cgroups
+     Loaded: loaded (/etc/systemd/system/m4-cgroup.service; linked; preset: <span class="prompt-symbol">enabled</span>)
+     Active: <span class="prompt-symbol">active (running)</span> since Wed 2026-12-09 06:57:26 UTC; 1min 15s ago
+   Main PID: 2734 (spawn_workers.s)
+      Tasks: 3 (limit: 4600)
+     Memory: 824.0K (peak: 1.2M)
+        CPU: 16ms
+     CGroup: /system.slice/m4-cgroup.service
+             ├─<span style="color: var(--text-tertiary);">2734 /bin/bash /opt/m4lab/spawn_workers.sh</span>
+             ├─<span style="color: var(--text-tertiary);">2735 sleep 3600</span>
+             └─<span style="color: var(--text-tertiary);">2736 sleep 3600</span>
+
+Dec 09 06:57:26 ubuntu-lab systemd[1]: Started m4-cgroup.service - M4C2. Prueba de seguimiento de procesos con cgroups.
+Dec 09 06:57:26 ubuntu-lab spawn_workers.sh[2734]: Proceso padre PID=2734 con hijos lanzados en segundo plano</code></pre>
+          <h3>Ejecución periódica mediante <code>systemd.timer</code></h3>
+          <h4>Consulta de la planificación</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl list-timers m4-oneshot.timer
+NEXT LEFT LAST                          PASSED UNIT             ACTIVATES
+-       - Wed 2026-12-09 10:50:00 UTC 33ms ago m4-oneshot.timer m4-oneshot.service
+
+<strong>1 timers listed.</strong>
+Pass --all to see loaded but inactive timers, too.</code></pre>
+          <h4>Consulta del estado del proceso</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status m4-oneshot.timer
+<span class="prompt-symbol">●</span> m4-oneshot.timer - M4C2. Temporizador de auditoria cada minuto
+     Loaded: loaded (/etc/systemd/system/m4-oneshot.timer; <span class="prompt-symbol">enabled</span> preset: <span class="prompt-symbol">enabled</span>)
+     Active: <span class="prompt-symbol">active (waiting)</span> since Wed 2026-12-09 10:47:40 UTC; 5min ago
+    Trigger: Wed 2026-12-09 10:53:21 UTC; 35s left
+   Triggers: ● m4-oneshot.service
+
+Dec 09 10:47:40 ubuntu-lab systemd[1]: Started m4-oneshot.timer - M4C2. Temporizador de auditoria cada minuto.</code></pre>
+          <h4>Estado de los logs</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> cat /var/log/m4-audit.log
+2026-12-09T10:47:40+00:00 - Ejecucion de auditoria M4C2 completada
+2026-12-09T10:48:52+00:00 - Ejecucion de auditoria M4C2 completada
+2026-12-09T10:50:00+00:00 - Ejecucion de auditoria M4C2 completada
+2026-12-09T10:51:11+00:00 - Ejecucion de auditoria M4C2 completada
+2026-12-09T10:52:21+00:00 - Ejecucion de auditoria M4C2 completada</code></pre>
+        </section>
       </div>
     </main>
 

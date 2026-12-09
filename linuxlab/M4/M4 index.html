@@ -129,17 +129,21 @@
                   <code>systemd</code></a
                 >
               </h3>
-
-              <p>
-                Análisis de la estructura y configuración de unidades
-                <code>.service</code>, jerarquía y precedencia de directorios de
-                <code>systemd</code> y personalización mediante archivos
-                <em>drop-in</em>. Gestión del ciclo de vida de los servicios y
-                control del arranque automático mediante <code>systemctl</code>.
-              </p>
+              <ul class="custom-list">
+                <li>
+                  Análisis de la estructura y configuración de unidades
+                  <code>.service</code>, jerarquía y precedencia de directorios
+                  de <code>systemd</code> y personalización mediante archivos
+                  <em>drop-in</em>.
+                </li>
+                <li>
+                  Gestión del ciclo de vida de los servicios y control del
+                  arranque automático mediante <code>systemctl</code>.
+                </li>
+              </ul>
             </article>
 
-            <!-- M4C2 Ciclo de Vida, cgroups y Tipos de Unidades (En desarrollo) -->
+            <!-- M4C2 Ciclo de Vida, cgroups y Tipos de Unidades (falta pulido) -->
             <article class="card">
               <span class="tag">M4C2</span>
               <span class="tag">CONCEPTOS</span>
@@ -149,17 +153,23 @@
                   >Ciclo de vida, <code>cgroups</code> y tipos de unidades</a
                 >
               </h3>
-
-              <p>
-                Análisis del ciclo de vida de los servicios y seguimiento de
-                procesos mediante grupos de control <code>cgroups</code>.
-                Estudio de los tipos de servicio (<code>simple</code>,
-                <code>forking</code>, <code>oneshot</code> y
-                <code>notify</code>), políticas de finalización de procesos y
-                unidades <code>.target</code>, <code>.timer</code>,
-                <code>.mount</code>, <code>.automount</code> y
-                <code>.device</code>.
-              </p>
+              <ul class="custom-list">
+                <li>
+                  Análisis del ciclo de vida de los servicios y seguimiento de
+                  procesos mediante grupos de control <code>cgroups</code>.
+                </li>
+                <li>
+                  Estudio de los tipos de servicio (<code>simple</code>,
+                  <code>oneshot</code> y <code>forking</code>), las políticas de
+                  finalización de procesos y la automatización de tareas
+                  mediante unidades <code>.timer</code>.
+                </li>
+                <li>
+                  Inspección de las unidades de sincronización
+                  <code>.target</code> y de las unidades de recursos
+                  <code>.mount</code> y <code>.device</code>.
+                </li>
+              </ul>
             </article>
             <!-- M4C3 Grafos de Arranque, Dependencias y Activación por socket (En desarrollo / Desabilitado) -->
             <article class="card card-disabled">
