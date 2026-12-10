@@ -196,7 +196,7 @@ pre code {
 }
 
 pre code strong {
-  color: #F1F5F9;
+  color: #f1f5f9;
   font-weight: 700;
 }
 
@@ -219,6 +219,10 @@ pre code strong {
 .prompt-link:hover {
   color: var(--brand-hover);
   text-decoration: underline;
+}
+
+.prompt-link:hover code {
+  color: var(--brand-hover);
 }
 
 /* 6. COMPONENTES Y ESTRUCTURA */
@@ -612,7 +616,6 @@ footer.site-footer .copyright {
   font-weight: 500;
   margin-bottom: 0.35rem;
 }
-
 
 /* ==========================================================================
    FIGURAS Y CAPTURAS TÉCNICAS

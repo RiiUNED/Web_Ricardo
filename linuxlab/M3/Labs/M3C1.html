@@ -89,32 +89,32 @@
 
           <ul class="custom-list">
             <li>
-              <strong>1. Identificación del dispositivo de bloques.</strong>
+              <strong>Identificación del dispositivo de bloques.</strong>
               Reconocer el nuevo disco <code>/dev/sdb</code> y examinar sus
               características, capacidad y estado inicial mediante las
               herramientas de administración de dispositivos.
             </li>
             <li>
-              <strong>2. Tabla de particiones y particionado.</strong>
+              <strong>Tabla de particiones y particionado.</strong>
               Crear una tabla de particiones GPT y definir una partición
               <code>/dev/sdb1</code> que delimite la región del disco destinada
               al almacenamiento.
             </li>
             <li>
-              <strong>3. Creación del sistema de archivos.</strong>
+              <strong>Creación del sistema de archivos.</strong>
               Inicializar la partición con <code>ext4</code> mediante
               <code>mkfs.ext4</code> e identificar sus principales estructuras
               de metadatos, incluidos los inodos, que almacenan los atributos de
               los archivos y las referencias a sus bloques de datos.
             </li>
             <li>
-              <strong>4. Montaje e integración mediante VFS.</strong>
+              <strong>Montaje e integración mediante VFS.</strong>
               Incorporar el sistema de archivos al árbol de directorios de Linux
               mediante un punto de montaje y comprobar el acceso a su contenido
               a través de la interfaz común del VFS.
             </li>
             <li>
-              <strong>5. Configuración del montaje persistente.</strong>
+              <strong>Configuración del montaje persistente.</strong>
               Identificar el sistema de archivos mediante su UUID y configurar
               su montaje automático en <code>/etc/fstab</code>, verificando la
               aplicación de las opciones definidas y la persistencia tras

@@ -113,8 +113,7 @@
           <ul class="custom-list">
             <li>
               <strong
-                >1. Seguimiento de procesos mediante
-                <code>cgroups</code>.</strong
+                >Seguimiento de procesos mediante <code>cgroups</code>.</strong
               >
               Examinar cómo <code>systemd</code> agrupa y supervisa los procesos
               de un servicio y sus descendientes, comprobar su representación en
@@ -123,21 +122,21 @@
               <code>KillMode=process</code>.
             </li>
             <li>
-              <strong>2. Modelos de ejecución de servicios.</strong>
+              <strong>Modelos de ejecución de servicios.</strong>
               Comparar los tipos <code>simple</code>, <code>forking</code> y
               <code>oneshot</code>, analizando cómo determinan la finalización
               del arranque y el estado resultante del servicio, con y sin
               <code>RemainAfterExit=yes</code>.
             </li>
             <li>
-              <strong>3. Automatización mediante unidades timer.</strong>
+              <strong>Automatización mediante unidades timer.</strong>
               Configurar una pareja <code>.timer</code> y <code>.service</code>,
               programar ejecuciones periódicas y comprobar su planificación y
               resultados mediante <code>systemctl list-timers</code> y los
               registros de ejecución.
             </li>
             <li>
-              <strong>4. Unidades de sincronización e infraestructura.</strong>
+              <strong>Unidades de sincronización e infraestructura.</strong>
               Examinar la función de las unidades <code>.target</code> como
               puntos de sincronización del sistema e identificar cómo
               <code>systemd</code> representa los dispositivos y puntos de
