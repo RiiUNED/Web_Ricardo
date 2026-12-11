@@ -172,7 +172,7 @@
               </ul>
             </article>
 
-            <!-- M4C3 Grafos de Arranque, Dependencias y Activación por socket (En desarrollo) -->
+            <!-- M4C3 Grafos de Arranque, Dependencias y Activación por socket (falta pulido) -->
             <article class="card">
               <span class="tag">M4C3</span>
               <span class="tag">CONCEPTOS</span>
@@ -183,16 +183,21 @@
                   <code>sockets</code></a
                 >
               </h3>
-
-              <p>
-                Análisis del grafo de arranque y las dependencias entre
-                unidades, diferenciación entre requisitos y orden de ejecución
-                mediante
-                <code>Requires=</code>, <code>Wants=</code>,
-                <code>After=</code> y <code>Before=</code>. Estudio de la
-                activación bajo demanda de servicios mediante unidades
-                <code>.socket</code>.
-              </p>
+              <ul class="custom-list">
+                <li>
+                  Análisis del grafo y los tiempos de arranque del sistema, así
+                  como de las dependencias entre unidades.
+                </li>
+                <li>
+                  Diferenciación entre requisitos y orden de ejecución mediante
+                  <code>Requires=</code>, <code>Wants=</code>,
+                  <code>After=</code> y <code>Before=</code>.
+                </li>
+                <li>
+                  Estudio de la activación bajo demanda de servicios mediante
+                  unidades <code>.socket</code>.
+                </li>
+              </ul>
             </article>
 
             <!-- M4C4 Ecosistema Auxiliar de systemd (En desarrollo / Desabilitado) -->

@@ -43,7 +43,47 @@
           <!-- RELEVANCIA OPERATIVA -->
           <section>
             <div class="callout-box">
+              <span class="tag">systemd</span>
+              <span class="tag">boot-analysis</span>
+              <span class="tag">dependency-management</span>
+              <span class="tag">service-ordering</span>
+              <span class="tag">socket-activation</span>
+              <span class="tag">network-services</span>
+              <span class="tag">service-monitoring</span>
+
               <h3>&gt;_ Relevancia Operativa</h3>
+              <p>
+                Este laboratorio investiga cómo <code>systemd</code> organiza y
+                coordina el arranque del sistema mediante grafos de
+                dependencias. Se utilizan herramientas como
+                <code>systemd-analyze</code>, <code>blame</code> y
+                <code>critical-chain</code> para analizar los tiempos de
+                inicialización, identificar las unidades que condicionan la ruta
+                crítica y distinguirlas de aquellas que consumen tiempo pero no
+                retrasan necesariamente la disponibilidad del sistema.
+              </p>
+              <p style="margin-top: 0.75rem">
+                También se estudia la gestión de dependencias entre servicios
+                mediante <code>Requires=</code>, <code>Wants=</code> y
+                <code>After=</code>, diferenciando los mecanismos que solicitan
+                la activación de otras unidades de los que establecen únicamente
+                el orden de ejecución. La comprobación de sus efectos al iniciar
+                y detener servicios permite comprender cómo estas relaciones
+                condicionan el ciclo de vida de los componentes y ayudan a
+                evitar problemas de secuenciación durante el arranque.
+              </p>
+              <p style="margin-top: 0.75rem">
+                Finalmente, se configura un servicio TCP mediante una pareja de
+                unidades <code>.socket</code> y <code>.service</code> para
+                implementar activación bajo demanda. Se comprueba cómo
+                <code>systemd</code> mantiene el puerto en escucha y activa el
+                proceso servidor únicamente cuando recibe una conexión,
+                proporcionándole el descriptor del socket. Este mecanismo
+                permite separar la disponibilidad del punto de escucha de la
+                ejecución del servicio, reduciendo la necesidad de mantener
+                procesos permanentemente activos cuando no hay peticiones que
+                atender.
+              </p>
             </div>
           </section>
         </header>
@@ -148,8 +188,8 @@ with conn:
           <div class="card" style="margin-top: 1.5rem">
             <p>
               <strong>Observación</strong><br />
-              El proceso servidor no necesita crear ni abrir su
-              propio puerto de escucha: utiliza el socket que
+              El proceso servidor no necesita crear ni abrir su propio puerto de
+              escucha: utiliza el socket que
               <code>systemd</code> mantiene disponible y comienza a ejecutarse
               únicamente cuando recibe una conexión.
             </p>
@@ -158,15 +198,588 @@ with conn:
 
         <!-- EXPERIMENTOS -->
 
-        <!-- ... -->
+        <!-- EXPERIMENTO 1 -->
+        <section>
+          <h2>Experimento 1 - Análisis del grafo de arranque y ruta crítica</h2>
+          <h3>Estado inicial</h3>
+          <p style="margin-bottom: 0.15rem">
+            El arranque ha finalizado completamente.
+          </p>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl is-system-running
+running</code></pre>
+          <h3>Intervención</h3>
+          <h4>Resumen global de tiempos</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemd-analyze
+Startup finished in 9.262s (kernel) + 10.973s (userspace) = 20.236s
+graphical.target reached after 10.811s in userspace.</code></pre>
+          <h4>Unidades que más tiempo consumieron en su inicialización</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemd-analyze blame | head -n 10
+3.456s apt-daily-upgrade.service
+3.101s snapd.seeded.service
+3.039s snapd.service
+2.459s dpkg-db-backup.service
+2.356s dev-mapper-ubuntu\x2d\x2dvg\x2dubuntu\x2d\x2dlv.device
+2.132s apport.service
+2.062s systemd-networkd-wait-online.service
+1.994s apparmor.service
+1.623s udisks2.service
+1.494s grub-common.service</code></pre>
+          <h4>Ruta crítica hasta el objetivo predeterminado</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemd-analyze critical-chain
+The time when unit became active or started is printed after the "@" character.
+The time the unit took to start is printed after the "+" character.
 
-        <!-- EXPERIMENTO N -->
+graphical.target @10.811s
+└─multi-user.target @10.810s
+  └─<span style="color: var(--brand-primary);">snapd.seeded.service @7.696s +3.101s</span>
+    └─basic.target @7.448s
+      └─sockets.target @7.447s
+        └─<span style="color: var(--brand-primary);">lxd-installer.socket @7.426s +20ms</span>
+          └─sysinit.target @7.395s
+            └─<span style="color: var(--brand-primary);">snapd.apparmor.service @6.675s +718ms</span>
+              └─<span style="color: var(--brand-primary);">apparmor.service @4.622s +1.994s</span>
+                └─local-fs.target @4.602s
+                  └─<span style="color: var(--brand-primary);">boot.mount @4.510s +88ms</span>
+                    └─<span style="color: var(--brand-primary);">systemd-fsck@dev-disk-by\x2duuid-377b18da\x2d9afb\x2d4d45\x2d8cef\x2d147139e86a9f.service @4.146s +218ms</span>
+                      └─dev-disk-by\x2duuid-377b18da\x2d9afb\x2d4d45\x2d8cef\x2d147139e86a9f.device @4.119s</code></pre>
+          <h4>Árbol de dependencias directas de la red</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl list-dependencies network-online.target
+network-online.target
+<span class="prompt-symbol">●</span> └─systemd-networkd-wait-online.service</code></pre>
+          <h4>Árbol de dependencias inversas de la red</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl list-dependencies --reverse network-online.target
+network-online.target
+○ ├─fwupd-refresh.service
+○ ├─iscsid.service
+○ └─open-iscsi.service</code></pre>
+          <h3>Interpretación</h3>
+          <p>
+            El análisis muestra que el sistema alcanza
+            <code>graphical.target</code> en 10,811 segundos desde el inicio de
+            <code>systemd</code>. Aunque
+            <code>systemd-analyze blame</code> identifica unidades con tiempos
+            de inicialización elevados, como
+            <code>apt-daily-upgrade.service</code> y
+            <code>snapd.seeded.service</code>, estos valores no indican
+            necesariamente un retraso del arranque: las unidades pueden
+            ejecutarse en paralelo.
+          </p>
+          <p>
+            La salida de <code>critical-chain</code> permite identificar la
+            secuencia de dependencias que condiciona la llegada al objetivo
+            final. En este caso, <code>snapd.seeded.service</code> aparece en la
+            ruta crítica y consume 3,101 segundos, mientras que otras unidades
+            más lentas de <code>blame</code> no aparecen en esa cadena.
+          </p>
+          <p>
+            Por otra parte, <code>network-online.target</code> tiene como
+            dependencia directa
+            <code>systemd-networkd-wait-online.service</code>. El análisis
+            inverso identifica unidades que requieren ese objetivo, aunque su
+            presencia en el árbol no implica que todas se hayan ejecutado
+            durante este arranque.
+          </p>
+          <div class="card" style="margin-top: 1.5rem">
+            <p>
+              <strong>Resumen</strong><br />
+              Estas herramientas permiten distinguir entre el tiempo individual
+              de inicialización de cada unidad, las dependencias que condicionan
+              su ejecución y los servicios que realmente intervienen en la ruta
+              crítica del arranque.
+            </p>
+          </div>
+        </section>
 
-        <!-- TABLA RESUMEN -->
+        <!-- EXPERIMENTO 2 -->
+        <section>
+          <h2>
+            Experimento 2 - Orden (<code>After=</code>) frente a requerimiento
+            (<code>Requires=</code> y <code>Wants= </code>)
+          </h2>
+          <h3>Hipótesis</h3>
+          <ul class="custom-list">
+            <li>
+              <code>After=</code> establece únicamente el orden de ejecución,
+              sin activar por sí misma otras unidades.
+            </li>
+            <li>
+              La directiva
+              <code>Requires=</code> establece una dependencia estricta y
+              vincula el ciclo de vida de ambas unidades.
+            </li>
+            <li>
+              <code>Wants=</code>
+              establece una dependencia débil que permite continuar aunque la
+              unidad requerida no consiga iniciarse.
+            </li>
+          </ul>
+          <h3>Preparación del experimento</h3>
+          <p>Se preparan dos servicios:</p>
+          <h4><code>m4-base.service</code></h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4-base.service
+<span class="prompt-symbol"># /etc/systemd/system/m4-base.service</span>
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=M4C3. Servicio base simulado
+<span style="color: var(--brand-primary);">[Service]</span>
+Type=simple
+ExecStart=/bin/sleep 3600</code></pre>
+          <p>
+            Se define <code>m4-base.service</code> como un servicio
+            independiente de tipo <code>simple</code>, cuyo proceso principal
+            ejecuta <code>/bin/sleep 3600</code>. Permanece activo durante una
+            hora y sirve como unidad base para comprobar las relaciones de
+            dependencia y orden de ejecución con otros servicios.
+          </p>
+          <h4><code>m4-app.service</code></h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4-app.service
+<span class="prompt-symbol"># /etc/systemd/system/m4-app.service</span>
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=M4C3. Aplicacion dependiente
+After=m4-base.service
+<span style="color: var(--brand-primary);">[Service]</span>
+Type=simple
+ExecStart=/bin/sleep 3600</code></pre>
+          <p>
+            Se define <code>m4-app.service</code> como un segundo servicio de
+            tipo <code>simple</code>, cuyo proceso principal también ejecuta
+            <code>/bin/sleep 3600</code>. La directiva
+            <code>After=m4-base.service</code>
+            establece que debe iniciarse después del servicio base, pero no
+            provoca su activación ni establece una dependencia entre ambos.
+          </p>
+          <h3>Intervención</h3>
+          <h4>
+            <code>m4-app.service</code> con <code>After=m4-base.service</code>
+          </h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo systemctl start m4-app.service
+<span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl is-active m4-base.service
+inactive</code></pre>
+          <h4>
+            <code>m4-app.service</code> con
+            <code>Requires=m4-base.service</code>
+          </h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4-app.service
+<span class="prompt-symbol"># /etc/systemd/system/m4-app.service</span>
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=M4C3. Aplicacion dependiente
+Requires=m4-base.service
+After=m4-base.service
+<span style="color: var(--brand-primary);">[Service]</span>
+Type=simple
+ExecStart=/bin/sleep 3600</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo systemctl start m4-app.service
+<span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl is-active m4-base.service
+active
+<span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo systemctl stop m4-base.service
+<span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl is-active m4-app.service
+inactive</code></pre>
+          <h4>
+            <code>m4-app.service</code> con <code>Wants=m4-base.service</code>
+          </h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4-app.service
+<span class="prompt-symbol"># /etc/systemd/system/m4-app.service</span>
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=M4C3. Aplicacion dependiente
+Wants=m4-base.service
+After=m4-base.service
+<span style="color: var(--brand-primary);">[Service]</span>
+Type=simple
+ExecStart=/bin/sleep 3600</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo systemctl start m4-app.service
+<span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl is-active m4-base.service
+active
+<span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo systemctl stop m4-base.service
+<span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl is-active m4-app.service
+active</code></pre>
+          <h3>Interpretación</h3>
+          <p>
+            La primera prueba confirma que <code>After=</code> únicamente
+            establece el orden de ejecución: al iniciar
+            <code>m4-app.service</code>, el servicio base permanece inactivo
+            porque no existe ninguna directiva que solicite su activación.
+          </p>
+          <p>
+            Al incorporar <code>Requires=</code>, <code>systemd</code> inicia
+            también <code>m4-base.service</code>. Además, al detener manualmente
+            el servicio base, la dependencia estricta provoca la detención de
+            <code>m4-app.service</code>.
+          </p>
+          <p>
+            Finalmente, con <code>Wants=</code>, el servicio base también se
+            inicia como dependencia, pero su detención posterior no afecta al
+            servicio principal. Esto demuestra que se trata de una relación
+            débil, que no vincula el ciclo de vida de ambas unidades como ocurre
+            con <code>Requires=</code>.
+          </p>
+        </section>
+
+        <!-- EXPERIMENTO 3 -->
+        <section>
+          <h2>
+            Experimento 3 - <em>Socket Activation</em><br />Activación bajo
+            demanda mediante unidades
+            <code>.socket</code>
+          </h2>
+          <p>
+            Configuración de una pareja <code>m4-echo.socket</code> y
+            <code>m4-echo.service</code> para observar cómo
+            <code>systemd</code> gestiona la escucha de red antes de instanciar
+            el demonio.
+          </p>
+          <h3>Preparación del experimento</h3>
+          <h4>m4-echo.socket</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4-echo.socket
+<span class="prompt-symbol"># /etc/systemd/system/m4-echo.socket</span>
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=M4C3. Socket de escucha bajo demanda
+<span style="color: var(--brand-primary);">[Socket]</span>
+ListenStream=127.0.0.1:19090
+<span style="color: var(--brand-primary);">[Install]</span>
+WantedBy=sockets.target</code></pre>
+          <p>
+            Se configura <code>m4-echo.socket</code> para mantener un socket TCP
+            escuchando en la dirección local <code>127.0.0.1</code> y el puerto
+            <code>19090</code>. La directiva La directiva
+            <code>WantedBy=sockets.target</code>
+            establece la relación utilizada para habilitar el socket y permitir
+            su activación automática durante el arranque.
+          </p>
+          <p>
+            <code>systemd</code> puede recibir conexiones y activar el servicio
+            asociado bajo demanda, sin necesidad de mantenerlo ejecutándose
+            permanentemente.
+          </p>
+          <h4>m4-echo.service</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4-echo.service
+<span class="prompt-symbol"># /etc/systemd/system/m4-echo.service</span>
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=M4C3. Servicio Echo activado por socket
+Requires=m4-echo.socket
+<span style="color: var(--brand-primary);">[Service]</span>
+Type=simple
+ExecStart=/opt/m4lab/socket_echo.py</code></pre>
+          <p>
+            Se define <code>m4-echo.service</code> como el servicio que atiende
+            las conexiones recibidas por <code>m4-echo.socket</code>.
+          </p>
+          <p>
+            La directiva <code>Requires=</code> establece la dependencia con la
+            unidad de socket, mientras que <code>Type=simple</code> indica que
+            el proceso se considera iniciado al ejecutarse el comando definido
+            en <code>ExecStart</code>.
+          </p>
+          <p>
+            El servicio ejecuta el script <code>socket_echo.py</code>, que
+            recibe el socket proporcionado por <code>systemd</code> y responde a
+            la conexión.
+          </p>
+          <h4>Interpretación</h4>
+          <p>
+            La configuración separa la escucha de conexiones de la ejecución del
+            servidor. La unidad <code>m4-echo.socket</code> mantiene abierto el
+            socket TCP en el puerto <code>19090</code>, mientras que
+            <code>m4-echo.service</code> define el proceso encargado de atender
+            las peticiones.
+          </p>
+          <p>
+            Cuando un cliente establece una conexión,
+            <code>systemd</code> activa el servicio y le proporciona el
+            descriptor del socket que ya mantiene en escucha. El script Python
+            utiliza ese descriptor para aceptar la conexión y enviar una
+            respuesta, sin necesidad de crear su propio socket ni abrir otro
+            puerto.
+          </p>
+          <h3>Intervención</h3>
+          <h4>1. Estado inicial</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> ss -tlpn
+State      Recv-Q      Send-Q           Local Address:Port           Peer Address:Port     Process
+LISTEN     0           4096                127.0.0.54:53                  0.0.0.0:*
+LISTEN     0           4096                   0.0.0.0:22                  0.0.0.0:*
+LISTEN     0           4096             127.0.0.53%lo:53                  0.0.0.0:*
+LISTEN     0           4096                      [::]:22                     [::]:*</code></pre>
+          <h4>2. Inicio de la unidad <code>.socket</code></h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo systemctl start m4-echo.socket</code></pre>
+          <h4>3. Estado del sistema</h4>
+          <p style="margin-bottom: 0.15rem">
+            Estado de <code>m4-echo.socket</code>
+          </p>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status m4-echo.socket
+<span class="prompt-symbol">●</span> m4-echo.socket - M4C3. Socket de escucha bajo demanda
+     Loaded: loaded (/etc/systemd/system/m4-echo.socket; linked; preset: <span class="prompt-symbol">enabled</span>)
+     Active: <span class="prompt-symbol">active (listening)</span> since Fri 2026-12-11 09:17:53 UTC; 3min 19s ago
+   Triggers: ● m4-echo.service
+     Listen: 127.0.0.1:19090 (Stream)
+      Tasks: 0 (limit: 4600)
+     Memory: 4.0K (peak: 256.0K)
+        CPU: 412us
+     CGroup: /system.slice/m4-echo.socket
+
+Dec 11 09:17:53 ubuntu-lab systemd[1]: Listening on m4-echo.socket - M4C3. Socket de escucha bajo demanda.</code></pre>
+          <p style="margin-bottom: 0.15rem">
+            Estado de <code>m4-echo.service</code>
+          </p>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status m4-echo.service
+○ m4-echo.service - M4C3. Servicio Echo activado por socket
+     Loaded: loaded (/etc/systemd/system/m4-echo.service; linked; preset: <span class="prompt-symbol">enabled</span>)
+     Active: inactive (dead)
+TriggeredBy: <span class="prompt-symbol">●</span> m4-echo.socket</code></pre>
+          <p style="margin-bottom: 0.15rem">
+            Estado del puerto <code>19090</code>
+          </p>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> ss -tlpn
+State          Recv-Q         Send-Q                 Local Address:Port                    Peer Address:Port         Process
+LISTEN         0              4096                      127.0.0.54:53                           0.0.0.0:*
+LISTEN         0              4096                         0.0.0.0:22                           0.0.0.0:*
+<strong>LISTEN         0              4096                       127.0.0.1:19090                        0.0.0.0:*</strong>
+LISTEN         0              4096                   127.0.0.53%lo:53                           0.0.0.0:*
+LISTEN         0              4096                            [::]:22                              [::]:*</code></pre>
+          <h4>4. Envío de una petición cliente</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> nc -v 127.0.0.1 19090
+Connection to 127.0.0.1 19090 port [tcp/*] succeeded!
+M4C3. Respuesta desde servicio activado bajo demanda por systemd</code></pre>
+          <h4>5. Estado del sistema</h4>
+          <p style="margin-bottom: 0.15rem">
+            Estado de <code>m4-echo.socket</code>
+          </p>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status m4-echo.socket
+<span class="prompt-symbol">●</span> m4-echo.socket - M4C3. Socket de escucha bajo demanda
+     Loaded: loaded (/etc/systemd/system/m4-echo.socket; linked; preset: <span class="prompt-symbol">enabled</span>)
+     Active: <span class="prompt-symbol">active (listening)</span> since Fri 2026-12-11 09:36:02 UTC; 35s ago
+   Triggers: ● m4-echo.service
+     Listen: 127.0.0.1:19090 (Stream)
+      Tasks: 0 (limit: 4600)
+     Memory: 4.0K (peak: 256.0K)
+        CPU: 423us
+     CGroup: /system.slice/m4-echo.socket
+
+Dec 11 09:36:02 ubuntu-lab systemd[1]: Listening on m4-echo.socket - M4C3. Socket de escucha bajo demanda.</code></pre>
+          <p style="margin-bottom: 0.15rem">
+            Estado de <code>m4-echo.service</code>
+          </p>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status m4-echo.service
+○ m4-echo.service - M4C3. Servicio Echo activado por socket
+     Loaded: loaded (/etc/systemd/system/m4-echo.service; linked; preset: <span class="prompt-symbol">enabled</span>)
+     Active: inactive (dead) since Fri 2026-12-11 09:36:05 UTC; 42s ago
+   Duration: 54ms
+TriggeredBy: <span class="prompt-symbol">●</span> m4-echo.socket
+    Process: 1538 ExecStart=/opt/m4lab/socket_echo.py (code=exited, status=0/SUCCESS)
+   Main PID: 1538 (code=exited, status=0/SUCCESS)
+        CPU: 50ms
+
+Dec 11 09:36:05 ubuntu-lab systemd[1]: Started m4-echo.service - M4C3. Servicio Echo activado por socket.
+Dec 11 09:36:05 ubuntu-lab systemd[1]: m4-echo.service: Deactivated successfully.</code></pre>
+          <h4>6. Detención</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo systemctl stop m4-echo.socket
+<span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo systemctl stop m4-echo.service</code></pre>
+          <h3>Interpretación</h3>
+          <p>
+            La configuración separa la escucha de conexiones de la ejecución del
+            servidor. La unidad <code>m4-echo.socket</code> mantiene abierto el
+            socket TCP en el puerto <code>19090</code>, mientras que
+            <code>m4-echo.service</code> define el proceso encargado de atender
+            las peticiones.
+          </p>
+          <p>
+            Antes de recibir conexiones, el socket permanece activo y
+            escuchando, mientras que el servicio se mantiene inactivo. Cuando un
+            cliente se conecta,
+            <code>systemd</code> activa el servicio y le proporciona el
+            descriptor del socket. El script Python acepta la conexión y
+            devuelve la respuesta sin crear su propio socket ni abrir otro
+            puerto.
+          </p>
+          <p>
+            Tras atender la petición, el proceso servidor finaliza correctamente
+            y
+            <code>m4-echo.service</code> vuelve al estado
+            <code>inactive (dead)</code>. Sin embargo,
+            <code>m4-echo.socket</code> permanece activo y escuchando, preparado
+            para activar nuevamente el servicio cuando llegue otra conexión.
+          </p>
+        </section>
+
+        <!-- TABLA RESUMEN DE ARRANQUE, DEPENDENCIAS Y ACTIVACIÓN POR SOCKETS -->
+        <section>
+          <h2>Resumen del arranque, dependencias y activación por sockets</h2>
+
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Herramienta / Elemento</th>
+                  <th>Función</th>
+                  <th>Resultado o evidencia obtenida</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>systemd-analyze</code> / <code>blame</code> /
+                    <code>critical-chain</code>
+                  </td>
+                  <td>
+                    Análisis del tiempo de arranque, duración de activación de
+                    las unidades y secuencia de dependencias que condiciona la
+                    llegada a un objetivo.
+                  </td>
+                  <td>
+                    Identificación de las unidades con mayor tiempo de
+                    activación y análisis de la ruta crítica hasta
+                    <code>graphical.target</code>. Comprobación de que una
+                    unidad con una duración elevada no tiene por qué formar
+                    parte de la ruta crítica.
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Requires=</code> / <code>Wants=</code> /
+                    <code>After=</code>
+                  </td>
+                  <td>
+                    Definición de dependencias entre unidades y establecimiento
+                    del orden de activación.
+                  </td>
+                  <td>
+                    Comprobación de que <code>After=</code> establece únicamente
+                    el orden, mientras que <code>Requires=</code> y
+                    <code>Wants=</code>
+                    incorporan dependencias con distinto grado de
+                    obligatoriedad. Verificación del comportamiento de los
+                    servicios al detener la unidad requerida o deseada.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>.socket</code> / <code>.service</code></td>
+                  <td>
+                    Separación de la escucha de red y la ejecución del proceso
+                    servidor mediante activación bajo demanda.
+                  </td>
+                  <td>
+                    Configuración de <code>m4-echo.socket</code> para mantener
+                    escuchando el puerto <code>19090</code> y activar
+                    <code>m4-echo.service</code> al recibir una conexión.
+                    Verificación de la respuesta del servidor y de su
+                    finalización tras atender la petición, mientras el socket
+                    permanece activo y escuchando.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
 
         <!-- CONCLUSIONES GENERALES -->
+        <section>
+          <h2>Conclusiones</h2>
+          <ul class="custom-list">
+            <li>
+              <strong>
+                El análisis del arranque permite identificar qué unidades
+                consumen más tiempo y cuáles condicionan realmente la
+                disponibilidad del sistema.
+              </strong>
+              <code>systemd-analyze blame</code> muestra la duración de
+              activación de las unidades, mientras que
+              <code>critical-chain</code> permite examinar la secuencia de
+              dependencias que determina la llegada a un objetivo. La
+              comparación de ambas salidas demuestra que una unidad con un
+              tiempo de activación elevado no tiene por qué formar parte de la
+              ruta crítica.
+            </li>
+            <li>
+              <strong>
+                Las directivas <code>Requires=</code>, <code>Wants=</code> y
+                <code>After=</code> permiten definir dependencias y ordenar la
+                activación de los servicios.
+              </strong>
+              El experimento demuestra que <code>After=</code> establece el
+              orden de inicio, pero no activa por sí sola la unidad relacionada.
+              <code>Requires=</code> establece una dependencia estricta,
+              mientras que <code>Wants=</code> permite una dependencia débil,
+              sin que la detención posterior de la unidad deseada provoque la
+              parada del servicio principal.
+            </li>
+            <li>
+              <strong>
+                Las unidades <code>.socket</code> permiten mantener puntos de
+                escucha disponibles sin necesidad de ejecutar permanentemente el
+                proceso servidor.
+              </strong>
+              La configuración de <code>m4-echo.socket</code> y
+              <code>m4-echo.service</code> demuestra cómo <code>systemd</code>
+              mantiene el socket TCP en escucha y activa el servicio al recibir
+              una conexión. El proceso Python utiliza el descriptor
+              proporcionado para atender la petición y finaliza después de
+              responder, mientras el socket permanece activo y preparado para
+              nuevas conexiones.
+            </li>
+          </ul>
+
+          <div class="card" style="margin-top: 1.5rem">
+            <p>
+              <strong>Resumen</strong><br />
+              El laboratorio demuestra cómo <code>systemd</code> analiza y
+              coordina el arranque del sistema mediante grafos de dependencias,
+              controla el orden y la obligatoriedad de las relaciones entre
+              unidades y permite activar servicios bajo demanda mediante
+              sockets.<br />
+              Los experimentos permiten observar tanto la ruta crítica del
+              arranque como el comportamiento de las dependencias y la
+              separación entre la escucha de red y la ejecución del proceso
+              servidor.
+            </p>
+          </div>
+        </section>
 
         <!-- EVIDENCIAS DE TERMINAL -->
+        <section>
+          <h2>Evidencias de terminal</h2>
+          <h3>Análisis de la ruta crítica del arranque</h3>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemd-analyze critical-chain
+The time when unit became active or started is printed after the "@" character.
+The time the unit took to start is printed after the "+" character.
+
+graphical.target @10.811s
+└─multi-user.target @10.810s
+  └─<span style="color: var(--brand-primary);">snapd.seeded.service @7.696s +3.101s</span>
+    └─basic.target @7.448s
+      └─sockets.target @7.447s
+        └─<span style="color: var(--brand-primary);">lxd-installer.socket @7.426s +20ms</span>
+          └─sysinit.target @7.395s
+            └─<span style="color: var(--brand-primary);">snapd.apparmor.service @6.675s +718ms</span>
+              └─<span style="color: var(--brand-primary);">apparmor.service @4.622s +1.994s</span>
+                └─local-fs.target @4.602s
+                  └─<span style="color: var(--brand-primary);">boot.mount @4.510s +88ms</span>
+                    └─<span style="color: var(--brand-primary);">systemd-fsck@dev-disk-by\x2duuid-377b18da\x2d9afb\x2d4d45\x2d8cef\x2d147139e86a9f.service @4.146s +218ms</span>
+                      └─dev-disk-by\x2duuid-377b18da\x2d9afb\x2d4d45\x2d8cef\x2d147139e86a9f.device @4.119s</code></pre>
+          <h3>Activación bajo demanda mediante sockets</h3>
+          <h4><code>m4-echo.socket</code></h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status m4-echo.socket
+<span class="prompt-symbol">●</span> m4-echo.socket - M4C3. Socket de escucha bajo demanda
+     Loaded: loaded (/etc/systemd/system/m4-echo.socket; linked; preset: <span class="prompt-symbol">enabled</span>)
+     Active: <span class="prompt-symbol">active (listening)</span> since Fri 2026-12-11 09:36:02 UTC; 35s ago
+   Triggers: ● m4-echo.service
+     Listen: 127.0.0.1:19090 (Stream)
+      Tasks: 0 (limit: 4600)
+     Memory: 4.0K (peak: 256.0K)
+        CPU: 423us
+     CGroup: /system.slice/m4-echo.socket
+
+Dec 11 09:36:02 ubuntu-lab systemd[1]: Listening on m4-echo.socket - M4C3. Socket de escucha bajo demanda.</code></pre>
+          <h4><code>m4-echo.service</code></h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status m4-echo.service
+○ m4-echo.service - M4C3. Servicio Echo activado por socket
+     Loaded: loaded (/etc/systemd/system/m4-echo.service; linked; preset: <span class="prompt-symbol">enabled</span>)
+     Active: inactive (dead) since Fri 2026-12-11 09:36:05 UTC; 42s ago
+   Duration: 54ms
+TriggeredBy: <span class="prompt-symbol">●</span> m4-echo.socket
+    Process: 1538 ExecStart=/opt/m4lab/socket_echo.py (code=exited, status=0/SUCCESS)
+   Main PID: 1538 (code=exited, status=0/SUCCESS)
+        CPU: 50ms
+
+Dec 11 09:36:05 ubuntu-lab systemd[1]: Started m4-echo.service - M4C3. Servicio Echo activado por socket.
+Dec 11 09:36:05 ubuntu-lab systemd[1]: m4-echo.service: Deactivated successfully.</code></pre>
+        </section>
       </div>
     </main>
 
