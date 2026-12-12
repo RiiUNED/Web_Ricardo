@@ -50,17 +50,77 @@
         <!-- OBJETIVOS -->
         <section>
           <h2>Objetivos</h2>
+          <p>
+            El laboratorio analizará cómo los componentes auxiliares de
+            <code>systemd</code> proporcionan servicios esenciales para la
+            observabilidad, la gestión de sesiones de usuario, la resolución DNS
+            y la administración dinámica de dispositivos en Ubuntu Server.
+          </p>
+
+          <ul class="custom-list">
+            <li>
+              <strong>Registro centralizado y consultas indexadas.</strong>
+              Examinar el almacenamiento binario de
+              <code>systemd-journald</code>, comprobar la persistencia de los
+              registros y aplicar filtros por unidad, prioridad e identificador
+              de arranque mediante <code>journalctl</code>, inspeccionando sus
+              metadatos estructurados.
+            </li>
+            <li>
+              <strong>Gestión de sesiones y persistencia de procesos.</strong>
+              Analizar cómo <code>systemd-logind</code> organiza las sesiones
+              interactivas mediante unidades <code>.scope</code> y
+              <code>cgroups</code>, comprobar el ciclo de vida de los procesos
+              al cerrar sesiones SSH e investigar el mecanismo de persistencia
+              mediante <code>loginctl enable-linger</code>.
+            </li>
+            <li>
+              <strong>Resolución DNS local y gestión de caché.</strong>
+              Examinar el funcionamiento de <code>systemd-resolved</code>,
+              identificar el <em>stub resolver </em>
+              <code>127.0.0.53</code> configurado mediante
+              <code>/etc/resolv.conf</code> y comprobar el comportamiento de la
+              caché DNS mediante <code>resolvectl</code>.
+            </li>
+            <li>
+              <strong
+                >Gestión dinámica de dispositivos y eventos del kernel.</strong
+              >
+              Investigar cómo <code>systemd-udev</code> procesa los eventos
+              <code>uevent</code> del kernel, inspeccionar los atributos y
+              enlaces simbólicos persistentes de los dispositivos y observar la
+              secuencia de eventos mediante <code>udevadm monitor</code>.
+            </li>
+          </ul>
         </section>
 
-        <!-- PREPARACIÓN DEL LABORATORIO -->
+        <!-- ESCENARIO DEL LABORATORIO -->
         <section>
-          <h2>Preparación del laboratorio</h2>
+          <h2>Escenario del laboratorio</h2>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl is-active systemd-journald systemd-logind systemd-resolved systemd-udevd
+active
+active
+active
+active</code></pre>
+          <h3>Interpretación</h3>
+          <p>
+            Los cuatro demonios auxiliares de <code>systemd</code> se encuentran
+            activos y operativos en el sistema. <br />
+            El entorno dispone de los servicios necesarios para realizar las
+            pruebas de registro, gestión de sesiones, resolución DNS y detección
+            dinámica de dispositivos.
+          </p>
         </section>
 
         <!-- EXPERIMENTOS -->
 
         <!-- EXPERIMENTO 1 -->
-        <section></section>
+        <section>
+          <h2>
+            Experimento 1 - Registro centralizado y consultas indexadas con
+            <code>systemd-journald</code>
+          </h2>
+        </section>
 
         <!-- EXPERIMENTO 2 -->
         <section></section>
