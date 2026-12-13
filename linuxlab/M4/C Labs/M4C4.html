@@ -42,7 +42,60 @@
           <!-- RELEVANCIA OPERATIVA -->
           <section>
             <div class="callout-box">
+              <span class="tag">systemd</span>
+              <span class="tag">system-logging</span>
+              <span class="tag">session-management</span>
+              <span class="tag">dns-resolution</span>
+              <span class="tag">device-management</span>
+              <span class="tag">system-monitoring</span>
+              <span class="tag">troubleshooting</span>
+
               <h3>&gt;_ Relevancia Operativa</h3>
+              <p>
+                Este laboratorio investiga cómo los componentes auxiliares de
+                <code>systemd</code> proporcionan mecanismos esenciales para la
+                observabilidad y administración del sistema. Se utiliza
+                <code>systemd-journald</code> junto con
+                <code>journalctl</code> para consultar registros centralizados,
+                filtrar eventos por prioridad, identificador de arranque y
+                ventana temporal, e inspeccionar los metadatos asociados a cada
+                entrada. Estas capacidades permiten localizar errores,
+                reconstruir acontecimientos y relacionar incidencias con los
+                procesos y servicios que las generan.
+              </p>
+              <p style="margin-top: 0.75rem">
+                También se estudia la gestión de sesiones mediante
+                <code>systemd-logind</code>, <code>loginctl</code> y
+                <code>cgroups</code>, identificando las conexiones activas y la
+                agrupación de sus procesos en unidades <code>.scope</code>. La
+                comprobación del mecanismo <em>lingering</em> permite comprender
+                cómo mantener los servicios de usuario disponibles sin depender
+                de una sesión interactiva abierta. Esto resulta relevante para
+                administrar sesiones remotas y controlar el ciclo de vida de los
+                procesos de usuario.
+              </p>
+              <p style="margin-top: 0.75rem">
+                En el ámbito de red, se analiza
+                <code>systemd-resolved</code> para identificar el resolvedor
+                local <code>127.0.0.53</code>, comprobar la configuración DNS
+                por interfaz y verificar el funcionamiento de la caché mediante
+                <code>resolvectl</code>. La comparación de consultas y
+                estadísticas permite distinguir las respuestas obtenidas desde
+                la red de las recuperadas localmente, una capacidad útil para
+                diagnosticar problemas de resolución de nombres y comprobar el
+                comportamiento del servicio DNS.
+              </p>
+              <p style="margin-top: 0.75rem">
+                Finalmente, se examina <code>systemd-udev</code> mediante
+                <code>udevadm</code> para consultar los atributos de los
+                dispositivos y monitorizar los eventos generados por el kernel.
+                La inspección de rutas físicas, identificadores y enlaces
+                simbólicos persistentes, junto con la observación de eventos
+                <code>change</code>, permite comprender cómo se detectan y
+                gestionan dinámicamente discos y particiones. Estos mecanismos
+                facilitan el diagnóstico de cambios en el hardware y la
+                identificación fiable de dispositivos.
+              </p>
             </div>
           </section>
         </header>
@@ -120,19 +173,783 @@ active</code></pre>
             Experimento 1 - Registro centralizado y consultas indexadas con
             <code>systemd-journald</code>
           </h2>
+          <p>
+            Análisis de la estrutura interna del diario binario, su
+            almacenamiento en disco y las capacidades de filtrado
+            multidimensional del <code>journalctl</code>
+          </p>
+          <h3>Estado inicial</h3>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl --disk-usage
+Archived and active journals take up 421.0M in the file system.</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl --list-boots
+IDX BOOT ID                          FIRST ENTRY                 LAST ENTRY
+ -8 5ebba2efd1be42a6bc7f45d50c2bf9d6 Sun 2026-12-06 10:50:56 UTC Sun 2026-12-06 14:59:42 UTC
+ -7 0b14b46284794e3e97582a6ba826e87e Mon 2026-12-07 06:18:44 UTC Mon 2026-12-07 13:40:05 UTC
+ -6 485c122b5325431088dfe16d192efa0b Tue 2026-12-08 12:13:55 UTC Tue 2026-12-08 12:58:41 UTC
+ -5 b8f26800147f4114ab2611326ae5a9a8 Wed 2026-12-09 06:39:23 UTC Wed 2026-12-09 14:14:31 UTC
+ -4 8173816abc4e436991c0cb033ab6e0e0 Thu 2026-12-10 09:21:21 UTC Thu 2026-12-10 09:47:50 UTC
+ -3 c33b2466af474347b6502746cf380d8e Fri 2026-12-11 05:39:08 UTC Fri 2026-12-11 08:43:14 UTC
+ -2 cbc9633a3bdf49949ae612135e956786 Fri 2026-12-11 08:45:47 UTC Fri 2026-12-11 13:28:00 UTC
+ -1 e8843d9045864d1d87cea6bde038163a Sat 2026-12-12 11:34:29 UTC Sat 2026-12-12 11:44:12 UTC
+  0 1e1c7a10a77f424c9c607bb13080cd33 Sun 2026-12-13 05:37:16 UTC Sun 2026-12-13 05:52:19 UTC</code></pre>
+          <h4>Interpretación</h4>
+          <p>
+            El diario de <code>systemd-journald</code> ocupa actualmente
+            <strong>421 MB</strong> de almacenamiento, sumando los registros
+            activos y archivados.
+          </p>
+          <p>
+            <code>journalctl --list-boots</code> confirma que el sistema
+            conserva un historial de nueve arranques anteriores, además del
+            actual, identificados individualmente mediante su ID de arranque.
+            Esta información permite consultar registros de sesiones anteriores
+            y delimitar investigaciones por ciclo de arranque mediante el
+            parámetro <code>-b</code>.
+          </p>
+          <h3>Intervención</h3>
+          <h4>1. Inyección de entradas</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> logger -t m4c4-test -p user.info "M4C4. Evento informativo de auditoria"
+<span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> logger -t m4c4-test -p user.err "M4C4. Evento critico simulado de aplicacion"</code></pre>
+          <h4>2. Filtrados</h4>
+          <p style="margin-bottom: 0.15rem">
+            Filtro por etiqueta e identificador de arranque
+          </p>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl -b -t m4c4-test
+Dec 13 06:03:57 ubuntu-lab m4c4-test[2454]: M4C4. Evento informativo de auditoria
+Dec 13 06:04:21 ubuntu-lab m4c4-test[2455]: <span style="color: var(--brand-primary);">M4C4. Evento critico simulado de aplicacion</span></code></pre>
+          <p style="margin-bottom: 0.15rem">
+            Filtro por prioridad y ventana temporal
+          </p>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl -b -p err --since "10 minutes ago"
+Dec 13 06:04:21 ubuntu-lab m4c4-test[2455]: <span style="color: var(--brand-primary);">M4C4. Evento critico simulado de aplicacion</span></code></pre>
+          <h4>3. Inpección de campos internos indexados</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl -t m4c4-test -n 1 -o json-pretty
+{
+        "_SYSTEMD_SLICE" : "user-1000.slice",
+        "_RUNTIME_SCOPE" : "system",
+        "SYSLOG_IDENTIFIER" : "m4c4-test",
+        "__REALTIME_TIMESTAMP" : "1797141861439298",
+        "__MONOTONIC_TIMESTAMP" : "1635337584",
+        "__SEQNUM" : "139661",
+        "MESSAGE" : "M4C4. Evento critico simulado de aplicacion",
+        "_AUDIT_LOGINUID" : "1000",
+        "_UID" : "1000",
+        "_COMM" : "logger",
+        "__SEQNUM_ID" : "e19a36b7369043de812bbd8d81da6f63",
+        "_GID" : "1000",
+        "_SYSTEMD_SESSION" : "3",
+        "_CAP_EFFECTIVE" : "0",
+        "_SYSTEMD_USER_SLICE" : "-.slice",
+        "_SYSTEMD_UNIT" : "session-3.scope",
+        "PRIORITY" : "3",
+        "_AUDIT_SESSION" : "3",
+        "SYSLOG_TIMESTAMP" : "Dec 13 06:04:21 ",
+        "_BOOT_ID" : "1e1c7a10a77f424c9c607bb13080cd33",
+        "SYSLOG_FACILITY" : "1",
+        "_SYSTEMD_OWNER_UID" : "1000",
+        "_SELINUX_CONTEXT" : "unconfined\n",
+        "_HOSTNAME" : "ubuntu-lab",
+        "_SOURCE_REALTIME_TIMESTAMP" : "1797141861438573",
+        "__CURSOR" : "s=e19a36b7369043de812bbd8d81da6f63;i=2218d;b=1e1c7a10a77f424c9c607bb13080cd33;m=61794570;t=6627db2431742;x=d1c9d0267b35d199",
+        "_SYSTEMD_INVOCATION_ID" : "b595e0e9c17a47a6a576a908a4cdf27d",
+        "_MACHINE_ID" : "54da630e1b824a91b5d6d95f93c6e669",
+        "_TRANSPORT" : "syslog",
+        "_SYSTEMD_CGROUP" : "/user.slice/user-1000.slice/session-3.scope",
+        "_PID" : "2455"
+}</code></pre>
+          <h3>Interpretación</h3>
+          <p>
+            La inyección de eventos mediante <code>logger</code> permite
+            comprobar que <code>systemd-journald</code> centraliza entradas
+            procedentes de distintas aplicaciones y conserva su etiqueta,
+            mensaje y prioridad.
+          </p>
+          <p>
+            Los filtros combinados de
+            <code>journalctl</code> permiten localizar los eventos del arranque
+            actual por identificador y aislar incidencias por nivel de gravedad
+            y ventana temporal, como demuestra la recuperación del mensaje de
+            prioridad <code>err</code>.
+          </p>
+          <p>
+            La salida en formato JSON evidencia que cada entrada incorpora
+            metadatos estructurados adicionales al mensaje: marcas temporales,
+            prioridad, proceso de origen, usuario, sesión, unidad de sistema o
+            <code>BOOT_ID</code>.
+          </p>
         </section>
 
         <!-- EXPERIMENTO 2 -->
-        <section></section>
+        <section>
+          <h2>
+            Experimento 2 - Gestión de sesiones de usuario y
+            <em>lingering</em> con <code>systemd-login</code>
+          </h2>
+          <p>
+            Análisis de cómo <code>systemd-login</code> agrupa las sesiones
+            interactivas y gobierna el ciclo de vida de los procesos de usuario.
+          </p>
+          <h3>Intervención</h3>
+          <h4>1. Listado de usuarios y sesiones activas</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> loginctl list-sessions
+SESSION  UID USER    SEAT  TTY   STATE  IDLE SINCE
+      1 1000 ricardo seat0 tty1  active yes  58min ago
+     12 1000 ricardo -     pts/1 active no   -
+      3 1000 ricardo -     -     active no   -
+
+3 sessions listed.</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> loginctl list-users
+ UID USER    LINGER STATE
+1000 ricardo no     active
+
+1 users listed.</code></pre>
+          <h4>2. Inspección de la sesión actual</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> loginctl session-status $XDG_SESSION_ID
+<strong>12 - ricardo (1000)</strong>
+  <span style="color: var(--brand-primary);">Since:</span> Sun 2026-12-13 06:35:09 UTC; 2min 39s ago
+  <span style="color: var(--brand-primary);">State:</span> active
+ <span style="color: var(--brand-primary);">Leader:</span> 2670 (sshd)
+    <span style="color: var(--brand-primary);">TTY:</span> pts/1
+ <span style="color: var(--brand-primary);">Remote:</span> 10.0.2.2
+<span style="color: var(--brand-primary);">Service:</span> sshd
+   <span style="color: var(--brand-primary);">Type:</span> tty
+  <span style="color: var(--brand-primary);">Class:</span> user
+   <span style="color: var(--brand-primary);">Idle:</span> no
+   <span style="color: var(--brand-primary);">Unit:</span> session-12.scope
+         ├─<span style="color: var(--text-tertiary);">2670 "sshd: ricardo [priv]"</span>
+         ├─<span style="color: var(--text-tertiary);">2727 "sshd: ricardo@pts/1"</span>
+         ├─<span style="color: var(--text-tertiary);">2728 -bash</span>
+         ├─<span style="color: var(--text-tertiary);">2744 loginctl session-status 12</span>
+         └─<span style="color: var(--text-tertiary);">2745 pager</span>
+
+Dec 13 06:35:09 ubuntu-lab systemd[1]: Started session-12.scope - Session 12 of User ricardo.</code></pre>
+          <h4>3. Jerarquía de procesos asociada</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemd-cgls /user.slice
+CGroup /user.slice:
+└─user-1000.slice
+  ├─user@1000.service …
+  │ └─init.scope
+  │   ├─<span style="color: var(--text-tertiary);">1096 /usr/lib/systemd/systemd --user</span>
+  │   └─<span style="color: var(--text-tertiary);">1097 (sd-pam)</span>
+  ├─session-3.scope
+  │ ├─<span style="color: var(--text-tertiary);">1122 sshd: ricardo [priv]</span>
+  │ ├─<span style="color: var(--text-tertiary);">1177 sshd: ricardo@pts/0</span>
+  │ └─<span style="color: var(--text-tertiary);">1178 -bash</span>
+  ├─session-12.scope
+  │ ├─<span style="color: var(--text-tertiary);">2670 sshd: ricardo [priv]</span>
+  │ ├─<span style="color: var(--text-tertiary);">2727 sshd: ricardo@pts/1</span>
+  │ ├─<span style="color: var(--text-tertiary);">2728 -bash</span>
+  │ ├─<span style="color: var(--text-tertiary);">2757 systemd-cgls /user.slice</span>
+  │ └─<span style="color: var(--text-tertiary);">2758 pager</span>
+  └─session-1.scope
+    ├─<span style="color: var(--text-tertiary);"> 937 /bin/login -p --</span>
+    └─<span style="color: var(--text-tertiary);">1110 -bash</span></code></pre>
+          <h4>4. Verificación del modo persistente <em>lingering</em></h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> loginctl show-user ricardo -p Linger -p State
+State=active
+Linger=no</code></pre>
+          <h4>5. Activación temporal de persistencia <em>lingering</em></h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo loginctl enable-linger ricardo
+<span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> ls /var/lib/systemd/linger/
+ricardo
+          </code></pre>
+          <h3>Interpretación</h3>
+          <p>
+            La salida de <code>loginctl</code> identifica tres sesiones activas
+            asociadas al mismo usuario, incluyendo dos conexiones SSH y una
+            sesión local.
+          </p>
+          <p>
+            La inspección de la sesión 12 confirma que
+            <code>systemd-logind</code> la representa mediante una unidad
+            <code>session-12.scope</code>, agrupando los procesos de la conexión
+            dentro de una jerarquía de controladores <code>cgroups</code>.
+          </p>
+          <p>
+            La salida de <code>systemd-cgls</code> permite observar cómo estas
+            unidades de sesión conviven bajo <code>user-1000.slice</code> con
+            <code>user@1000.service</code>, que mantiene el gestor de servicios
+            del usuario.
+          </p>
+          <p>
+            Finalmente, la activación de <em>lingering</em> cambia el estado de
+            <code>Linger=no</code> a persistencia habilitada, creando el archivo
+            correspondiente en <code>/var/lib/systemd/linger/</code>. Esto
+            permite mantener activo el gestor de usuario y sus servicios aunque
+            no haya sesiones interactivas abiertas.
+          </p>
+        </section>
 
         <!-- EXPERIMENTO 3 -->
-        <section></section>
+        <section>
+          <h2>
+            Experimento 3 - Resolución local de nombres y caché DNS con
+            <code>systemd-resolved</code>
+          </h2>
+          <p>
+            Análisis de la intercepción y resolución de las consultas DNS
+            locales y exposición del diagnóstico de problemas por resolución de
+            interfaz.
+          </p>
+          <h3>Estado inicial</h3>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> ls -l /etc/resolv.conf
+lrwxrwxrwx 1 root root 39 Feb 10  2026 <span style="color: var(--brand-primary);">/etc/resolv.conf</span> -> ../run/systemd/resolve/stub-resolv.conf</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> cat /run/systemd/resolve/stub-resolv.conf
+# This is /run/systemd/resolve/stub-resolv.conf managed by man:systemd-resolved(8).
+# Do not edit.
+#
+# This file might be symlinked as /etc/resolv.conf. If you're looking at
+# /etc/resolv.conf and seeing this text, you have followed the symlink.
+#
+# This is a dynamic resolv.conf file for connecting local clients to the
+# internal DNS stub resolver of systemd-resolved. This file lists all
+# configured search domains.
+#
+# Run "resolvectl status" to see details about the uplink DNS servers
+# currently in use.
+#
+# Third party programs should typically not access this file directly, but only
+# through the symlink at /etc/resolv.conf. To manage man:resolv.conf(5) in a
+# different way, replace this symlink by a static file or a different symlink.
+#
+# See man:systemd-resolved.service(8) for details about the supported modes of
+# operation for /etc/resolv.conf.
 
-        <!-- TABLA RESUMEN DE ARRANQUE, DEPENDENCIAS Y ACTIVACIÓN POR SOCKETS -->
+nameserver 127.0.0.53
+options edns0 trust-ad
+search .</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> resolvectl status
+Global
+         <span style="color: var(--brand-primary);">Protocols:</span> -LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported
+  <span style="color: var(--brand-primary);">resolv.conf mode:</span> stub
+
+Link 2 (enp0s3)
+    <span style="color: var(--brand-primary);">Current Scopes:</span> DNS
+         <span style="color: var(--brand-primary);">Protocols:</span> +DefaultRoute -LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported
+<span style="color: var(--brand-primary);">Current DNS Server:</span> 100.100.1.1
+       <span style="color: var(--brand-primary);">DNS Servers:</span> 100.100.1.1 100.90.1.1</code></pre>
+          <h4>Interpretación</h4>
+          <p>
+            <code>/etc/resolv.conf</code> utiliza el modo <code>stub</code>: las
+            aplicaciones consultan al resolvedor local <code>127.0.0.53</code>,
+            mientras que <code>systemd-resolved</code>
+            gestiona la comunicación con los servidores DNS externos.
+          </p>
+          <p>
+            La configuración efectiva está asociada a la interfaz
+            <code>enp0s3</code>, que dispone de dos servidores DNS (<code
+              >100.100.1.1</code
+            >
+            y <code>100.90.1.1</code>), utilizando el primero como servidor
+            actual.
+          </p>
+          <p>
+            La separación entre el punto de acceso local y los servidores DNS de
+            salida permite centralizar la resolución de nombres y gestionar
+            configuraciones específicas por interfaz.
+          </p>
+          <p>
+            El modo <code>stub</code> facilita que las aplicaciones utilicen un
+            único resolvedor local sin necesidad de conocer directamente los
+            servidores DNS externos.
+          </p>
+          <h3>Intervención</h3>
+          <h4>1. Consulta sobre un dominio externo</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> resolvectl query ubuntu.com
+ubuntu.com: <strong>2620:2d:4000:1::28</strong>                 <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+            <strong>2620:2d:4000:1::27</strong>                 <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+            <strong>2620:2d:4000:1::26</strong>                 <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+            <strong>185.125.190.20</strong>                     <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+            <strong>185.125.190.21</strong>                     <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+            <strong>185.125.190.29</strong>                     <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+
+<span style="color: var(--text-tertiary);">-- Information acquired via protocol DNS in 77.9ms.</span>
+<span style="color: var(--text-tertiary);">-- Data is authenticated: no; Data was acquired via local or encrypted transport: no</span>
+<span style="color: var(--text-tertiary);">-- Data from: network</span></code></pre>
+          <h4>2. Consulta de las estadísticas de caché</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo resolvectl statistics
+<strong>Transactions</strong>
+                       <span style="color: var(--brand-primary);">Current Transactions:</span>  0
+                         <span style="color: var(--brand-primary);">Total Transactions:</span> 42
+
+<strong>Cache</strong>
+                         <span style="color: var(--brand-primary);">Current Cache Size:</span>  2
+                                 <span style="color: var(--brand-primary);">Cache Hits:</span> 12
+                               <span style="color: var(--brand-primary);">Cache Misses:</span> 30
+
+<strong>Failure Transactions</strong>
+                             <span style="color: var(--brand-primary);">Total Timeouts:</span>  0
+         <span style="color: var(--brand-primary);">Total Timeouts (Stale Data Served):</span>  0
+                    <span style="color: var(--brand-primary);">Total Failure Responses:</span>  0
+<span style="color: var(--brand-primary);">Total Failure Responses (Stale Data Served):</span>  0
+
+DNSSEC Verdicts
+                                     <span style="color: var(--brand-primary);">Secure:</span>  0
+                                   <span style="color: var(--brand-primary);">Insecure:</span>  0
+                                      <span style="color: var(--brand-primary);">Bogus:</span>  0
+                              <span style="color: var(--brand-primary);">Indeterminate:</span>  0</code></pre>
+          <h4>3. Nueva consulta sobre un servidor externo</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> resolvectl query ubuntu.com
+ubuntu.com: <strong>2620:2d:4000:1::28</strong>                 <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+            <strong>2620:2d:4000:1::27</strong>                 <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+            <strong>2620:2d:4000:1::26</strong>                 <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+            <strong>185.125.190.20</strong>                     <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+            <strong>185.125.190.29</strong>                     <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+            <strong>185.125.190.21</strong>                     <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+
+<span style="color: var(--text-tertiary);">-- Information acquired via protocol DNS in 60.4ms.</span>
+<span style="color: var(--text-tertiary);">-- Data is authenticated: no; Data was acquired via local or encrypted transport: no</span>
+<span style="color: var(--text-tertiary);">-- Data from: cache</span></code></pre>
+          <h4>4. Nueva consulta de las estadísticas de caché</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo resolvectl statistics
+<strong>Transactions</strong>
+                       <span style="color: var(--brand-primary);">Current Transactions:</span>  0
+                         <span style="color: var(--brand-primary);">Total Transactions:</span> 44
+
+<strong>Cache</strong>
+                         <span style="color: var(--brand-primary);">Current Cache Size:</span>  2
+                                 <span style="color: var(--brand-primary);">Cache Hits:</span> 14
+                               <span style="color: var(--brand-primary);">Cache Misses:</span> 30
+
+<strong>Failure Transactions</strong>
+                             <span style="color: var(--brand-primary);">Total Timeouts:</span>  0
+         <span style="color: var(--brand-primary);">Total Timeouts (Stale Data Served):</span>  0
+                    <span style="color: var(--brand-primary);">Total Failure Responses:</span>  0
+<span style="color: var(--brand-primary);">Total Failure Responses (Stale Data Served):</span>  0
+
+<strong>DNSSEC Verdicts</strong>
+                                     <span style="color: var(--brand-primary);">Secure:</span>  0
+                                   <span style="color: var(--brand-primary);">Insecure:</span>  0
+                                      <span style="color: var(--brand-primary);">Bogus:</span>  0
+                              <span style="color: var(--brand-primary);">Indeterminate:</span>  0</code></pre>
+          <h3>Interpretación</h3>
+          <p>
+            La consulta inicial de <code>ubuntu.com</code> obtiene registros
+            IPv4 e IPv6 mediante una petición DNS a través de la interfaz
+            <code>enp0s3</code>. Las estadísticas iniciales reflejan 42
+            transacciones, 12 aciertos y 30 fallos de caché, sin registrar
+            tiempos de espera ni respuestas fallidas.
+          </p>
+          <p>
+            Al repetir la consulta, <code>systemd-resolved</code> devuelve las
+            mismas direcciones IP indicando <code>Data from: cache</code>. Las
+            estadísticas posteriores confirman dos nuevos aciertos: las
+            transacciones aumentan de 42 a 44 y los aciertos de caché pasan de
+            12 a 14, mientras que los fallos permanecen en 30. <br />La segunda
+            consulta reutiliza información almacenada localmente, evitando una
+            nueva resolución mediante los servidores DNS externos.
+          </p>
+        </section>
+
+        <!-- EXPERIMENTO 4 -->
+        <section>
+          <h2>
+            Experimento 4 - Gestión dinámica de dispositivos y eventos del
+            kernel con <code>systemd-udev</code>
+          </h2>
+          <p>
+            Reacción en tiempo real del espacio de usuario antes eventos de
+            dispositivos del kernel y consulta de los atributos.
+          </p>
+          <h3>Preparación del experimento</h3>
+          <p>Durante el experimento se usarán dos terminales:</p>
+          <ul class="custom-list">
+            <li>
+              <code>pts/0</code>. Desde donde se dispara una reevaluación
+              controlada de eventos sobre el subsitema de bloques.
+            </li>
+            <li>
+              <code>pts/1</code>. Desde donde se se hace la escucha en vivo de
+              eventos del kernel y <code>udev</code>.
+            </li>
+          </ul>
+          <h3>Estado inicial</h3>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> lsblk
+NAME                      MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS
+sda                         8:0    0   30G  0 disk
+├─sda1                      8:1    0    1M  0 part
+├─sda2                      8:2    0    2G  0 part /boot
+└─sda3                      8:3    0   28G  0 part
+  └─ubuntu--vg-ubuntu--lv 252:0    0   14G  0 lvm  /
+sdb                         8:16   0    5G  0 disk
+└─sdb1                      8:17   0    5G  0 part
+  └─vg_lab-lv_datos       252:1    0  2.5G  0 lvm  /mnt/m3data
+sdc                         8:32   0    5G  0 disk
+sr0                        11:0    1 1024M  1 rom</code></pre>
+          <p>
+            <u
+              >El bloque principal es <code>sda</code>, que contiene el sistema
+              operativo y su volumen lógico raíz</u
+            >.<br /><code>sdb</code> aloja el volumen lógico de datos
+            <code>lv_datos</code>, montado en <code>/mnt/m3data</code>, mientras
+            que <code>sdc</code> permanece disponible sin configurar.
+          </p>
+          <h3>Intervención</h3>
+          <h4>1. Consulta de la base de datos de <code>udev</code></h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> udevadm info --query=all --name=/dev/sda | head -n 15
+P: /devices/pci0000:00/0000:00:0d.0/ata3/host2/target2:0:0/2:0:0:0/block/sda
+M: sda
+U: <span style="color: var(--brand-primary);">block</span>
+T: <span style="color: var(--brand-primary);">disk</span>
+D: <span style="color: var(--brand-primary);">b 8:0</span>
+N: <span style="color: var(--brand-primary);">sda</span>
+L: <span style="color: var(--brand-primary);">0</span>
+S: <span style="color: var(--brand-primary);">disk/by-id/scsi-1ATA_VBOX_HARDDISK_VBb7f735e0-6cbc773c</span>
+S: <span style="color: var(--brand-primary);">disk/by-diskseq/11</span>
+S: <span style="color: var(--brand-primary);">disk/by-path/pci-0000:00:0d.0-ata-1.0</span>
+S: <span style="color: var(--brand-primary);">disk/by-id/scsi-0ATA_VBOX_HARDDISK_VBb7f735e0-6cbc773c</span>
+S: <span style="color: var(--brand-primary);">disk/by-id/ata-VBOX_HARDDISK_VBb7f735e0-6cbc773c</span>
+S: <span style="color: var(--brand-primary);">disk/by-path/pci-0000:00:0d.0-ata-1</span>
+S: <span style="color: var(--brand-primary);">disk/by-id/scsi-SATA_VBOX_HARDDISK_VBb7f735e0-6cbc773c</span>
+Q: <span style="color: var(--brand-primary);">11</span></code></pre>
+          <h4>
+            2. Reevaluación controlada de eventos sobre el subsistema de bloques
+          </h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> tty
+/dev/pts/0
+<span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo udevadm trigger --action=change --subsystem-match=block</code></pre>
+          <h4>
+            3. Escucha en vivo de eventos del kernel desde <code>pts/1</code>
+          </h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> udevadm monitor --property
+monitor will print the received events for:
+UDEV - the event which udev sends out after rule processing
+KERNEL - the kernel uevent
+
+KERNEL[14233.848671] change   /devices/pci0000:00/0000:00:01.1/ata2/host1/target1:0:0/1:0:0:0/block/sr0 (block)
+ACTION=change
+DEVPATH=/devices/pci0000:00/0000:00:01.1/ata2/host1/target1:0:0/1:0:0:0/block/sr0
+SUBSYSTEM=block
+SYNTH_UUID=0
+DEVNAME=/dev/sr0
+DEVTYPE=disk
+DISKSEQ=10
+SEQNUM=2903
+MAJOR=11
+MINOR=0
+
+KERNEL[14233.848720] change   /devices/pci0000:00/0000:00:0d.0/ata3/host2/target2:0:0/2:0:0:0/block/sda (block)
+ACTION=change
+DEVPATH=/devices/pci0000:00/0000:00:0d.0/ata3/host2/target2:0:0/2:0:0:0/block/sda
+SUBSYSTEM=block
+SYNTH_UUID=0
+DEVNAME=/dev/sda
+DEVTYPE=disk
+DISKSEQ=11
+SEQNUM=2904
+MAJOR=8
+MINOR=0
+
+KERNEL[14233.848751] change   /devices/pci0000:00/0000:00:0d.0/ata3/host2/target2:0:0/2:0:0:0/block/sda/sda1 (block)
+ACTION=change
+DEVPATH=/devices/pci0000:00/0000:00:0d.0/ata3/host2/target2:0:0/2:0:0:0/block/sda/sda1
+SUBSYSTEM=block
+SYNTH_UUID=0
+DEVNAME=/dev/sda1
+DEVTYPE=partition
+DISKSEQ=11
+PARTN=1
+SEQNUM=2905
+MAJOR=8
+MINOR=1
+
+KERNEL[14233.848779] change   /devices/pci0000:00/0000:00:0d.0/ata3/host2/target2:0:0/2:0:0:0/block/sda/sda2 (block)
+ACTION=change
+DEVPATH=/devices/pci0000:00/0000:00:0d.0/ata3/host2/target2:0:0/2:0:0:0/block/sda/sda2
+SUBSYSTEM=block
+SYNTH_UUID=0
+DEVNAME=/dev/sda2
+DEVTYPE=partition
+DISKSEQ=11
+PARTN=2
+SEQNUM=2906
+MAJOR=8
+MINOR=2
+
+KERNEL[14233.848808] change   /devices/pci0000:00/0000:00:0d.0/ata3/host2/target2:0:0/2:0:0:0/block/sda/sda3 (block)
+ACTION=change
+DEVPATH=/devices/pci0000:00/0000:00:0d.0/ata3/host2/target2:0:0/2:0:0:0/block/sda/sda3
+SUBSYSTEM=block
+SYNTH_UUID=0
+DEVNAME=/dev/sda3
+DEVTYPE=partition
+DISKSEQ=11
+PARTN=3
+SEQNUM=2907
+MAJOR=8
+MINOR=3</code></pre>
+          <h3>Interpretación</h3>
+          <p>
+            <u>Identificación del dispositivo.</u> La consulta de
+            <code>udevadm info</code> muestra cómo <code>udev</code> mantiene
+            información estructurada sobre <code>/dev/sda</code>: ruta física,
+            tipo de dispositivo, números mayor y menor y enlaces simbólicos
+            persistentes bajo <code>/dev/disk/</code>.
+          </p>
+          <p>
+            <u>Propagación de eventos.</u> La escucha con
+            <code>udevadm monitor</code> permite observar los eventos
+            <code>change</code> generados por el kernel tras la reevaluación del
+            subsistema de bloques. Cada evento identifica el dispositivo
+            afectado mediante atributos como <code>DEVNAME</code>,
+            <code>DEVPATH</code>, <code>DEVTYPE</code> y <code>SEQNUM</code>. La
+            salida confirma la detección tanto de los discos como de sus
+            particiones.
+          </p>
+          <p>
+            La separación entre la detección realizada por el kernel y el
+            procesamiento posterior de
+            <code>udev</code> permite gestionar dinámicamente los dispositivos,
+            consultar sus propiedades y mantener referencias persistentes sin
+            depender exclusivamente de nombres variables como
+            <code>/dev/sda</code>.
+          </p>
+        </section>
+
+        <!-- TABLA RESUMEN DEL ECOSISTEMA AUXILIAR DE SYSTEMD -->
+        <section>
+          <h2>Resumen del ecosistema auxiliar de systemd</h2>
+
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Herramienta / Elemento</th>
+                  <th>Función</th>
+                  <th>Resultado o evidencia obtenida</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>systemd-journald</code> /
+                    <code>journalctl</code>
+                  </td>
+                  <td>
+                    Centralización, almacenamiento y consulta de registros del
+                    sistema y de las aplicaciones mediante un diario binario
+                    indexado y metadatos estructurados.
+                  </td>
+                  <td>
+                    Comprobación de 421 MB de registros y conservación de ocho
+                    arranques anteriores más el actual. Inyección y recuperación
+                    de eventos mediante filtros por etiqueta, prioridad y
+                    ventana temporal. Inspección de metadatos en formato JSON.
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>systemd-logind</code> / <code>loginctl</code> /
+                    <code>cgroups</code>
+                  </td>
+                  <td>
+                    Gestión de sesiones interactivas, agrupación de procesos y
+                    control de la persistencia de los servicios de usuario.
+                  </td>
+                  <td>
+                    Identificación de tres sesiones activas, inspección de sus
+                    unidades <code>.scope</code> y de la jerarquía de procesos
+                    bajo <code>user-1000.slice</code>.<br />
+                    Activación de <em>lingering</em> mediante
+                    <code>loginctl enable-linger</code>
+                    y comprobación del archivo correspondiente en
+                    <code>/var/lib/systemd/linger/</code>.
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>systemd-resolved</code> / <code>resolvectl</code> /
+                    <code>127.0.0.53</code>
+                  </td>
+                  <td>
+                    Resolución local de nombres DNS, gestión de servidores por
+                    interfaz y almacenamiento temporal de respuestas en caché.
+                  </td>
+                  <td>
+                    Identificación del modo <code>stub</code> mediante
+                    <code>/etc/resolv.conf</code> y comprobación de los
+                    servidores DNS asociados a <code>enp0s3</code>.<br />
+                    Verificación de una resolución inicial desde la red y de una
+                    consulta posterior atendida desde caché.
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>systemd-udev</code> / <code>udevadm</code> /
+                    <code>uevent</code>
+                  </td>
+                  <td>
+                    Detección dinámica de dispositivos, consulta de sus
+                    atributos y procesamiento de eventos generados por el
+                    kernel.
+                  </td>
+                  <td>
+                    Inspección de los atributos y enlaces simbólicos
+                    persistentes del disco <code>/dev/sda</code>.<br />
+                    Generación controlada de eventos <code>change</code> sobre
+                    el subsistema de bloques y observación en tiempo real de los
+                    eventos del kernel correspondientes a discos y particiones.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
 
         <!-- CONCLUSIONES GENERALES -->
+        <section>
+          <h2>Conclusiones</h2>
+          <ul class="custom-list">
+            <li>
+              <strong>
+                <code>systemd-journald</code> centraliza los registros del
+                sistema y proporciona herramientas para consultar y analizar los
+                eventos.
+              </strong>
+              El experimento demuestra cómo <code>journalctl</code> permite
+              recuperar mensajes mediante filtros por arranque, etiqueta,
+              prioridad y ventana temporal. La inspección en formato JSON
+              permite consultar los metadatos asociados a cada evento,
+              relacionándolo con su proceso y contexto de ejecución.
+            </li>
+            <li>
+              <strong>
+                <code>systemd-logind</code> gestiona las sesiones de usuario y
+                su integración con la jerarquía de <code>cgroups</code>.
+              </strong>
+              La identificación de sesiones locales y remotas, junto con la
+              inspección de sus unidades <code>.scope</code>, permite observar
+              cómo se agrupan y controlan los procesos. La activación de
+              <em>lingering</em> demuestra cómo mantener los servicios de
+              usuario disponibles incluso cuando no existen sesiones
+              interactivas.
+            </li>
+            <li>
+              <strong>
+                <code>systemd-resolved</code> proporciona resolución DNS local y
+                optimiza las consultas mediante almacenamiento en caché.
+              </strong>
+              El análisis del modo <code>stub</code> permite identificar el
+              punto de acceso local <code>127.0.0.53</code> y los servidores DNS
+              asociados a la interfaz de red. La comparación de consultas y
+              estadísticas demuestra cómo las respuestas almacenadas en caché
+              evitan repetir consultas a la red.
+            </li>
+            <li>
+              <strong>
+                <code>systemd-udev</code> permite identificar dispositivos y
+                observar los eventos que genera el kernel cuando cambia su
+                estado.
+              </strong>
+              La inspección de <code>/dev/sda</code> muestra cómo consultar sus
+              atributos, ubicación en el sistema y enlaces persistentes. La
+              generación controlada de eventos <code>change</code> y su
+              monitorización permiten observar la detección dinámica de discos y
+              particiones.
+            </li>
+          </ul>
+
+          <div class="card" style="margin-top: 1.5rem">
+            <p>
+              <strong>Resumen</strong><br />
+              El laboratorio demuestra cómo los componentes auxiliares del
+              ecosistema
+              <code>systemd</code> proporcionan servicios esenciales para la
+              operación del sistema: centralización de registros, gestión de
+              sesiones de usuario, resolución DNS y detección dinámica de
+              dispositivos.<br />
+              Los experimentos permiten observar sus mecanismos de
+              funcionamiento y utilizar sus herramientas de administración y
+              diagnóstico para consultar el estado del sistema, analizar eventos
+              y verificar el comportamiento de los servicios.
+            </p>
+          </div>
+        </section>
 
         <!-- EVIDENCIAS DE TERMINAL -->
+        <section>
+          <h2>Evidencias de terminal</h2>
+          <h3>Consulta DNS y funcionamiento de la caché</h3>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> resolvectl query ubuntu.com
+ubuntu.com: <strong>2620:2d:4000:1::28</strong>                 <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+            <strong>2620:2d:4000:1::27</strong>                 <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+            <strong>2620:2d:4000:1::26</strong>                 <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+            <strong>185.125.190.20</strong>                     <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+            <strong>185.125.190.29</strong>                     <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+            <strong>185.125.190.21</strong>                     <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+
+<span style="color: var(--text-tertiary);">-- Information acquired via protocol DNS in 60.4ms.</span>
+<span style="color: var(--text-tertiary);">-- Data is authenticated: no; Data was acquired via local or encrypted transport: no</span>
+<span style="color: var(--text-tertiary);">-- Data from: cache</span></code></pre>
+          <h3>Monitorización de eventos de dispositivos</h3>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> udevadm monitor --property
+monitor will print the received events for:
+UDEV - the event which udev sends out after rule processing
+KERNEL - the kernel uevent
+
+KERNEL[14233.848671] change   /devices/pci0000:00/0000:00:01.1/ata2/host1/target1:0:0/1:0:0:0/block/sr0 (block)
+ACTION=change
+DEVPATH=/devices/pci0000:00/0000:00:01.1/ata2/host1/target1:0:0/1:0:0:0/block/sr0
+SUBSYSTEM=block
+SYNTH_UUID=0
+DEVNAME=/dev/sr0
+DEVTYPE=disk
+DISKSEQ=10
+SEQNUM=2903
+MAJOR=11
+MINOR=0
+
+KERNEL[14233.848720] change   /devices/pci0000:00/0000:00:0d.0/ata3/host2/target2:0:0/2:0:0:0/block/sda (block)
+ACTION=change
+DEVPATH=/devices/pci0000:00/0000:00:0d.0/ata3/host2/target2:0:0/2:0:0:0/block/sda
+SUBSYSTEM=block
+SYNTH_UUID=0
+DEVNAME=/dev/sda
+DEVTYPE=disk
+DISKSEQ=11
+SEQNUM=2904
+MAJOR=8
+MINOR=0
+
+KERNEL[14233.848751] change   /devices/pci0000:00/0000:00:0d.0/ata3/host2/target2:0:0/2:0:0:0/block/sda/sda1 (block)
+ACTION=change
+DEVPATH=/devices/pci0000:00/0000:00:0d.0/ata3/host2/target2:0:0/2:0:0:0/block/sda/sda1
+SUBSYSTEM=block
+SYNTH_UUID=0
+DEVNAME=/dev/sda1
+DEVTYPE=partition
+DISKSEQ=11
+PARTN=1
+SEQNUM=2905
+MAJOR=8
+MINOR=1
+
+KERNEL[14233.848779] change   /devices/pci0000:00/0000:00:0d.0/ata3/host2/target2:0:0/2:0:0:0/block/sda/sda2 (block)
+ACTION=change
+DEVPATH=/devices/pci0000:00/0000:00:0d.0/ata3/host2/target2:0:0/2:0:0:0/block/sda/sda2
+SUBSYSTEM=block
+SYNTH_UUID=0
+DEVNAME=/dev/sda2
+DEVTYPE=partition
+DISKSEQ=11
+PARTN=2
+SEQNUM=2906
+MAJOR=8
+MINOR=2
+
+KERNEL[14233.848808] change   /devices/pci0000:00/0000:00:0d.0/ata3/host2/target2:0:0/2:0:0:0/block/sda/sda3 (block)
+ACTION=change
+DEVPATH=/devices/pci0000:00/0000:00:0d.0/ata3/host2/target2:0:0/2:0:0:0/block/sda/sda3
+SUBSYSTEM=block
+SYNTH_UUID=0
+DEVNAME=/dev/sda3
+DEVTYPE=partition
+DISKSEQ=11
+PARTN=3
+SEQNUM=2907
+MAJOR=8
+MINOR=3</code></pre>
+        </section>
       </div>
     </main>
 
