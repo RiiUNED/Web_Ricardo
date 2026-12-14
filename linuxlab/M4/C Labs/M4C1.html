@@ -156,11 +156,11 @@ done</code></pre>
               Se utiliza exclusivamente una unidad dedicada al laboratorio
               <code>m4-demo.service</code>. No se modifican ni enmascaran
               servicios críticos del sistema, como <code>ssh.service</code> o
-              <code>systemd-journald.service</code>
+              <code>systemd-journald.service</code>.
             </p>
           </div>
         </section>
-        
+
         <!-- EXPERIMENTOS -->
 
         <!-- EXPERIMENTO 1-->
@@ -177,7 +177,7 @@ done</code></pre>
           <p>
             Creación del archivo <code>m4-demo.service</code> con las secciones
             fundamentales <code>[Unit]</code>, <code>[Service]</code> e
-            <code>[Install]</code>
+            <code>[Install]</code>.
           </p>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> cat linux-lab/m04/M4C1/m4-demo.service
 [Unit]
@@ -194,7 +194,7 @@ WantedBy=multi-user.target</code></pre>
             <u>Sección [Unit]</u>. Identifica el servicio mediante
             <code>Description</code> y establece, con
             <code>After=network.target</code>, que su inicio debe producirse
-            después de iniciar <code>nerwork.taget</code>. Esta directiva
+            después de iniciar <code>network.target</code>. Esta directiva
             establece un orden, pero no una dependencia que garantice que la red
             esté disponible.
           </p>
@@ -270,7 +270,7 @@ Dec 07 07:26:45 ubuntu-lab demo_worker.sh[2282]: 2026-12-07T07:26:45+00:00 - Wor
 Dec 07 07:27:19 ubuntu-lab systemd[1]: Stopping m4-demo.service - Servicio de prueba M4C1 Linux Lab...
 Dec 07 07:27:19 ubuntu-lab systemd[1]: m4-demo.service: Deactivated successfully.
 Dec 07 07:27:19 ubuntu-lab systemd[1]: Stopped m4-demo.service - Servicio de prueba M4C1 Linux Lab.</code></pre>
-          <h3>Intepretación</h3>
+          <h3>Interpretación</h3>
           <p>
             <u>Estado inicial.</u> La unidad aparece como <code>loaded</code>,
             lo que indica que systemd ha localizado y cargado su definición. El
@@ -313,7 +313,7 @@ Dec 07 07:27:19 ubuntu-lab systemd[1]: Stopped m4-demo.service - Servicio de pru
         <section>
           <h2>Experimento 2 - Jerarquía de directorios y precedencia</h2>
           <p>
-            Análiis de cómo <code>systemd</code> resuelve las colisiones de
+            Análisis de cómo <code>systemd</code> resuelve las colisiones de
             nombres entre los distintos niveles de configuración.
           </p>
           <h3>Hipótesis</h3>
@@ -327,7 +327,7 @@ Dec 07 07:27:19 ubuntu-lab systemd[1]: Stopped m4-demo.service - Servicio de pru
             <code>/lib/systemd/system</code>.
           </p>
           <h3>Preparación del experimento</h3>
-          <h4>Paquete en <code>/lib/systemd/system</code></h4>
+          <h4>Unidad en <code>/lib/systemd/system</code></h4>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> cat ./linux-lab/m04/M4C1/lib/m4-precedencia.service
 [Unit]
 Description=Origen LIB
@@ -348,7 +348,7 @@ ExecStart=/bin/sleep 3600</code></pre>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:/run/systemd/system$</span> ls -l m4-precedencia.service
 lrwxrwxrwx 1 root root 59 Dec  7 09:17 <span class="prompt-symbol">m4-precedencia.service</span> -> /home/ricardo/linux-lab/m04/M4C1/run/m4-precedencia.service</code></pre>
           <h4>
-            Configuración del administador en <code>/etc/systemd/system</code>
+            Configuración del administrador en <code>/etc/systemd/system</code>
           </h4>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> cat linux-lab/m04/M4C1/etc/m4-precedencia.service
 [Unit]
@@ -369,7 +369,7 @@ lrwxrwxrwx 1 root root 59 Dec  7 09:20 <span class="prompt-symbol">m4-precedenci
           </p>
           <h3>Intervención</h3>
           <h4>
-            1. Configuración del administador en
+            1. Configuración del administrador en
             <code>/etc/systemd/system</code>
           </h4>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo systemctl daemon-reload
@@ -382,7 +382,7 @@ FragmentPath=/etc/systemd/system/m4-precedencia.service</code></pre>
 <span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl show -p FragmentPath -p Description m4-precedencia.service
 Description=Origen LIB
 FragmentPath=/run/systemd/system/m4-precedencia.service</code></pre>
-          <h4>3. Paquete en <code>/lib/systemd/system</code></h4>
+          <h4>3. Unidad en <code>/lib/systemd/system</code></h4>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:/run/systemd/system$</span> sudo rm m4-precedencia.service</code></pre>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo systemctl daemon-reload
 <span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl show -p FragmentPath -p Description m4-precedencia.service
@@ -412,10 +412,7 @@ FragmentPath=/usr/lib/systemd/system/m4-precedencia.service</code></pre>
               <strong>Conclusión</strong><br />
               Los resultados de <code>FragmentPath</code> confirman el orden de
               precedencia esperado: <code>/etc</code> &gt;
-              <code>/run</code> &gt; <code>/usr/lib</code>. <br />La consulta de
-              <code>Description</code>
-              complementa esta comprobación al permitir identificar el origen de
-              la definición seleccionada.
+              <code>/run</code> &gt; <code>/lib</code>.
             </p>
           </div>
         </section>
@@ -448,7 +445,7 @@ WantedBy=multi-user.target</code></pre>
 Environment="APP_MODO=produccion"</code></pre>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:/etc/systemd/system/m4-demo.service.d$</span> ls -l override.conf
 lrwxrwxrwx 1 root root 46 Dec  7 10:14 <span class="prompt-symbol">override.conf</span> -> /home/ricardo/linux-lab/m04/M4C1/override.conf</code></pre>
-          <h4>3. Inspección de la configuración servicio</h4>
+          <h4>3. Inspección de la configuración del servicio</h4>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4-demo.service
 <span class="prompt-symbol"># /etc/systemd/system/m4-demo.service</span>
 <span class="prompt-symbol">[Unit]</span>
@@ -513,9 +510,9 @@ Dec 07 10:25:09 ubuntu-lab demo_worker.sh[3530]: 2026-12-07T10:25:09+00:00 - Wor
             <code>disable</code> y <code>mask</code>
           </h2>
           <p>
-            Análisis de los mecanismos físicos, enlaces simbólicos, mediante los
-            cuales <code>systemd</code> habilita o prohíbe la activación de una
-            unidad.
+            Análisis de los mecanismos basados en enlaces simbólicos mediante
+            los cuales <code>systemd</code> habilita o prohíbe la activación de
+            una unidad.
           </p>
           <h3>Hipótesis</h3>
           <p>
@@ -583,7 +580,7 @@ Created symlink /etc/systemd/system/multi-user.target.wants/m4-demo.service → 
 <span class="prompt-symbol">ricardo@ubuntu-lab:/etc/systemd/system$</span> sudo systemctl start m4-demo.service
 <span class="prompt-symbol">ricardo@ubuntu-lab:/etc/systemd/system$</span> systemctl status m4-demo.service
 <span class="prompt-symbol">●</span> m4-demo.service - Servicio de prueba M4C1 Linux Lab
-     Loaded: loaded (/etc/systemd/system/m4-demo.service; <span class="prompt-symbol">enabled</span> preset: <span class="prompt-symbol">enabled</span>))
+     Loaded: loaded (/etc/systemd/system/m4-demo.service; <span class="prompt-symbol">enabled</span> preset: <span class="prompt-symbol">enabled</span>)
     Drop-In: /etc/systemd/system/m4-demo.service.d
              └─override.conf
      Active: <span class="prompt-symbol">active (running)</span> since Mon 2026-12-07 12:29:59 UTC; 17s ago
@@ -603,8 +600,8 @@ Dec 07 12:29:59 ubuntu-lab demo_worker.sh[4087]: 2026-12-07T12:29:59+00:00 - Wor
             <code>enable</code> crea un enlace simbólico en
             <code>multi-user.target.wants</code>, incorporando el servicio al
             arranque del sistema. Por el contrario, <code>disable</code> elimina
-            ese enlace y también el enlace principal de la unidad situado en
-            <code>/etc/systemd/system</code>, que en este laboratorio apunta
+            ese enlace y, en este laboratorio, también el enlace principal de la
+            unidad situado en <code>/etc/systemd/system</code>, que apunta
             directamente al archivo del repositorio. La deshabilitación del
             arranque no implica detener un servicio que ya está ejecutándose.
           </p>
@@ -710,8 +707,8 @@ Dec 07 12:29:59 ubuntu-lab demo_worker.sh[4087]: 2026-12-07T12:29:59+00:00 - Wor
                   <td>
                     Incorporación de <code>APP_MODO=produccion</code> mediante
                     <code>override.conf</code> y comprobación de su aplicación
-                    en los mensajes del proceso consultados con
-                    <code>journalctl</code>.
+                    en los mensajes del proceso mostrados por
+                    <code>systemctl status</code>.
                   </td>
                 </tr>
                 <tr>
@@ -849,7 +846,7 @@ Dec 07 12:29:59 ubuntu-lab demo_worker.sh[4087]: 2026-12-07T12:29:59+00:00 - Wor
           <h2>Evidencias de terminal</h2>
           <h3>Precedencia de unidades</h3>
           <h4>
-            Configuración del administador en
+            Configuración del administrador en
             <code>/etc/systemd/system</code>
           </h4>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl show -p FragmentPath -p Description m4-precedencia.service
@@ -859,7 +856,7 @@ FragmentPath=/etc/systemd/system/m4-precedencia.service</code></pre>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl show -p FragmentPath -p Description m4-precedencia.service
 Description=Origen LIB
 FragmentPath=/run/systemd/system/m4-precedencia.service</code></pre>
-          <h4>Paquete en <code>/lib/systemd/system</code></h4>
+          <h4>Unidad en <code>/lib/systemd/system</code></h4>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl show -p FragmentPath -p Description m4-precedencia.service
 Description=Origen LIB
 FragmentPath=/usr/lib/systemd/system/m4-precedencia.service</code></pre>
@@ -881,7 +878,7 @@ Created symlink /etc/systemd/system/multi-user.target.wants/m4-demo.service → 
 <span class="prompt-symbol">ricardo@ubuntu-lab:/etc/systemd/system$</span> sudo systemctl start m4-demo.service
 <span class="prompt-symbol">ricardo@ubuntu-lab:/etc/systemd/system$</span> systemctl status m4-demo.service
 <span class="prompt-symbol">●</span> m4-demo.service - Servicio de prueba M4C1 Linux Lab
-     Loaded: loaded (/etc/systemd/system/m4-demo.service; <span class="prompt-symbol">enabled</span> preset: <span class="prompt-symbol">enabled</span>))
+     Loaded: loaded (/etc/systemd/system/m4-demo.service; <span class="prompt-symbol">enabled</span> preset: <span class="prompt-symbol">enabled</span>)
     Drop-In: /etc/systemd/system/m4-demo.service.d
              └─override.conf
      Active: <span class="prompt-symbol">active (running)</span> since Mon 2026-12-07 12:29:59 UTC; 17s ago
