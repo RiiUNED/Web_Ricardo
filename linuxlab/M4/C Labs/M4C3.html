@@ -134,7 +134,7 @@
             Se prepara un servidor Python que recibe el socket heredado desde
             <code>systemd</code> mediante la variable de entorno
             <code>LISTEN_FDS</code>, protocolo estándar de
-            <em>socket activation</em>, y responde a una petición
+            <em>socket activation</em>, y responde a una petición recibida.
           </p>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> cat /opt/m4lab/socket_echo.py
 #!/usr/bin/env python3
@@ -293,8 +293,8 @@ network-online.target
         <!-- EXPERIMENTO 2 -->
         <section>
           <h2>
-            Experimento 2 - Orden (<code>After=</code>) frente a requerimiento
-            (<code>Requires=</code> y <code>Wants= </code>)
+            Experimento 2 - Orden de ejecución (<code>After=</code>) frente a
+            dependencias (<code>Requires=</code> y <code>Wants=</code>)
           </h2>
           <h3>Hipótesis</h3>
           <ul class="custom-list">
@@ -310,7 +310,7 @@ network-online.target
             <li>
               <code>Wants=</code>
               establece una dependencia débil que permite continuar aunque la
-              unidad requerida no consiga iniciarse.
+              unidad deseada no consiga iniciarse.
             </li>
           </ul>
           <h3>Preparación del experimento</h3>
@@ -438,8 +438,8 @@ ListenStream=127.0.0.1:19090
 WantedBy=sockets.target</code></pre>
           <p>
             Se configura <code>m4-echo.socket</code> para mantener un socket TCP
-            escuchando en la dirección local <code>127.0.0.1</code> y el puerto
-            <code>19090</code>. La directiva La directiva
+            en escucha en la dirección local <code>127.0.0.1</code> y el puerto
+            <code>19090</code>. La directiva
             <code>WantedBy=sockets.target</code>
             establece la relación utilizada para habilitar el socket y permitir
             su activación automática durante el arranque.
@@ -645,7 +645,7 @@ Dec 11 09:36:05 ubuntu-lab systemd[1]: m4-echo.service: Deactivated successfully
                     <code>Wants=</code>
                     incorporan dependencias con distinto grado de
                     obligatoriedad. Verificación del comportamiento de los
-                    servicios al detener la unidad requerida o deseada.
+                    servicios al detener la unidad deseada.
                   </td>
                 </tr>
                 <tr>
