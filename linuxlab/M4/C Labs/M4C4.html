@@ -174,9 +174,9 @@ active</code></pre>
             <code>systemd-journald</code>
           </h2>
           <p>
-            Análisis de la estrutura interna del diario binario, su
+            Análisis de la estructura interna del diario binario, su
             almacenamiento en disco y las capacidades de filtrado
-            multidimensional del <code>journalctl</code>
+            multidimensional de <code>journalctl</code>.
           </p>
           <h3>Estado inicial</h3>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl --disk-usage
@@ -200,10 +200,10 @@ IDX BOOT ID                          FIRST ENTRY                 LAST ENTRY
           </p>
           <p>
             <code>journalctl --list-boots</code> confirma que el sistema
-            conserva un historial de nueve arranques anteriores, además del
-            actual, identificados individualmente mediante su ID de arranque.
-            Esta información permite consultar registros de sesiones anteriores
-            y delimitar investigaciones por ciclo de arranque mediante el
+            conserva un historial de ocho arranques anteriores más el actual
+            identificados individualmente mediante su ID de arranque. Esta
+            información permite consultar registros de sesiones anteriores y
+            delimitar investigaciones por ciclo de arranque mediante el
             parámetro <code>-b</code>.
           </p>
           <h3>Intervención</h3>
@@ -222,7 +222,7 @@ Dec 13 06:04:21 ubuntu-lab m4c4-test[2455]: <span style="color: var(--brand-prim
           </p>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl -b -p err --since "10 minutes ago"
 Dec 13 06:04:21 ubuntu-lab m4c4-test[2455]: <span style="color: var(--brand-primary);">M4C4. Evento critico simulado de aplicacion</span></code></pre>
-          <h4>3. Inpección de campos internos indexados</h4>
+          <h4>3. Inspección de campos internos indexados</h4>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl -t m4c4-test -n 1 -o json-pretty
 {
         "_SYSTEMD_SLICE" : "user-1000.slice",
@@ -283,10 +283,10 @@ Dec 13 06:04:21 ubuntu-lab m4c4-test[2455]: <span style="color: var(--brand-prim
         <section>
           <h2>
             Experimento 2 - Gestión de sesiones de usuario y
-            <em>lingering</em> con <code>systemd-login</code>
+            <em>lingering</em> con <code>systemd-logind</code>
           </h2>
           <p>
-            Análisis de cómo <code>systemd-login</code> agrupa las sesiones
+            Análisis de cómo <code>systemd-logind</code> agrupa las sesiones
             interactivas y gobierna el ciclo de vida de los procesos de usuario.
           </p>
           <h3>Intervención</h3>
@@ -372,11 +372,12 @@ ricardo
             del usuario.
           </p>
           <p>
-            Finalmente, la activación de <em>lingering</em> cambia el estado de
-            <code>Linger=no</code> a persistencia habilitada, creando el archivo
-            correspondiente en <code>/var/lib/systemd/linger/</code>. Esto
-            permite mantener activo el gestor de usuario y sus servicios aunque
-            no haya sesiones interactivas abiertas.
+            Finalmente, la activación de <em>lingering</em> habilita la
+            persistencia del gestor de usuario mediante
+            <code>loginctl enable-linger</code>, creando el archivo
+            correspondiente en <code>/var/lib/systemd/linger/</code>. Este
+            mecanismo permite mantener activo el gestor de usuario y sus
+            servicios aunque no haya sesiones interactivas abiertas.
           </p>
         </section>
 
@@ -387,9 +388,8 @@ ricardo
             <code>systemd-resolved</code>
           </h2>
           <p>
-            Análisis de la intercepción y resolución de las consultas DNS
-            locales y exposición del diagnóstico de problemas por resolución de
-            interfaz.
+            Análisis de la resolución local de consultas DNS, la gestión de la
+            caché y el diagnóstico de problemas de resolución por interfaz.
           </p>
           <h3>Estado inicial</h3>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> ls -l /etc/resolv.conf
@@ -527,8 +527,8 @@ ubuntu.com: <strong>2620:2d:4000:1::28</strong>                 <span style="col
             La consulta inicial de <code>ubuntu.com</code> obtiene registros
             IPv4 e IPv6 mediante una petición DNS a través de la interfaz
             <code>enp0s3</code>. Las estadísticas iniciales reflejan 42
-            transacciones, 12 aciertos y 30 fallos de caché, sin registrar
-            tiempos de espera ni respuestas fallidas.
+            transacciones, 12 aciertos y 30 consultas no atendidas desde caché,
+            sin registrar tiempos de espera ni respuestas fallidas.
           </p>
           <p>
             Al repetir la consulta, <code>systemd-resolved</code> devuelve las
@@ -548,19 +548,19 @@ ubuntu.com: <strong>2620:2d:4000:1::28</strong>                 <span style="col
             kernel con <code>systemd-udev</code>
           </h2>
           <p>
-            Reacción en tiempo real del espacio de usuario antes eventos de
-            dispositivos del kernel y consulta de los atributos.
+            Gestión en tiempo real de los eventos de dispositivos generados por
+            el kernel e inspección de sus atributos desde el espacio de usuario.
           </p>
           <h3>Preparación del experimento</h3>
           <p>Durante el experimento se usarán dos terminales:</p>
           <ul class="custom-list">
             <li>
-              <code>pts/0</code>. Desde donde se dispara una reevaluación
-              controlada de eventos sobre el subsitema de bloques.
+              <code>pts/0</code>. Desde la que se dispara una generación
+              controlada de eventos sobre el subsistema de bloques.
             </li>
             <li>
-              <code>pts/1</code>. Desde donde se se hace la escucha en vivo de
-              eventos del kernel y <code>udev</code>.
+              <code>pts/1</code>. Desde la que se monitorizan en tiempo real los
+              eventos del kernel y de <code>udev</code>.
             </li>
           </ul>
           <h3>Estado inicial</h3>
@@ -689,7 +689,7 @@ MINOR=3</code></pre>
           <p>
             <u>Propagación de eventos.</u> La escucha con
             <code>udevadm monitor</code> permite observar los eventos
-            <code>change</code> generados por el kernel tras la reevaluación del
+            <code>change</code> recibidos del kernel tras la reevaluación del
             subsistema de bloques. Cada evento identifica el dispositivo
             afectado mediante atributos como <code>DEVNAME</code>,
             <code>DEVPATH</code>, <code>DEVTYPE</code> y <code>SEQNUM</code>. La
