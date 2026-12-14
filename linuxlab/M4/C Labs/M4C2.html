@@ -117,9 +117,8 @@
               >
               Examinar cómo <code>systemd</code> agrupa y supervisa los procesos
               de un servicio y sus descendientes, comprobar su representación en
-              <code>system.slice</code> y comparar el comportamiento de
-              <code>KillMode=control-group</code> y
-              <code>KillMode=process</code>.
+              <code>system.slice</code> y verificar el comportamiento de
+              <code>KillMode=control-group</code>.
             </li>
             <li>
               <strong>Modelos de ejecución de servicios.</strong>
@@ -140,8 +139,8 @@
               Examinar la función de las unidades <code>.target</code> como
               puntos de sincronización del sistema e identificar cómo
               <code>systemd</code> representa los dispositivos y puntos de
-              montaje mediante unidades <code>.device</code>,
-              <code>.mount</code> y <code>.automount</code>.
+              montaje mediante unidades <code>.device</code> y
+              <code>.mount</code>.
             </li>
           </ul>
         </section>
@@ -667,7 +666,7 @@ To show all installed unit files use 'systemctl list-unit-files'.</span></code><
   sys-devices-pci0000:00-0000:00:03.0-net-enp0s3.device                                    loaded active plugged 82540EM Gigabit Ethernet Controller (PRO/1000 MT Desktop Adapter)
   sys-devices-pci0000:00-0000:00:05.0-sound-card0-controlC0.device                         loaded active plugged /sys/devices/pci0000:00/0000:00:05.0/sound/card0/controlC0
   sys-devices-pci0000:00-0000:00:0d.0-ata3-host2-target2:0:0-2:0:0:0-block-sda-sda1.device loaded active plugged VBOX_HARDDISK 1</code></pre>
-          <h4>5. inspección de la unidad de montaje <code>.mount</code></h4>
+          <h4>5. Inspección de la unidad de montaje <code>.mount</code></h4>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status -- -.mount
 <span class="prompt-symbol">●</span> -.mount - Root Mount
      Loaded: loaded (/etc/fstab; generated)
@@ -714,9 +713,9 @@ Type=ext4</code></pre>
             <u>Unidades de dispositivo</u>. La consulta de
             <code>systemctl list-units --type=device</code> muestra dispositivos
             reconocidos por <code>systemd</code>, como la unidad de red
-            <code>enp0s3.device</code>, el disco virtual
-            <code>sda-sda1.device</code> y la unidad óptica
-            <code>sr0.device</code>. El estado <code>active (plugged)</code>
+            <code>enp0s3.device</code>, el disco virtual <code>sda1</code> y la
+            unidad óptica <code>sr0.device</code>. El estado
+            <code>active (plugged)</code>
             indica que el dispositivo está presente y reconocido por el sistema.
           </p>
           <p>
@@ -937,7 +936,7 @@ NEXT LEFT LAST                          PASSED UNIT             ACTIVATES
 
 <strong>1 timers listed.</strong>
 Pass --all to see loaded but inactive timers, too.</code></pre>
-          <h4>Consulta del estado del proceso</h4>
+          <h4>Consulta del estado del temporizador</h4>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status m4-oneshot.timer
 <span class="prompt-symbol">●</span> m4-oneshot.timer - M4C2. Temporizador de auditoria cada minuto
      Loaded: loaded (/etc/systemd/system/m4-oneshot.timer; <span class="prompt-symbol">enabled</span> preset: <span class="prompt-symbol">enabled</span>)
@@ -946,7 +945,7 @@ Pass --all to see loaded but inactive timers, too.</code></pre>
    Triggers: ● m4-oneshot.service
 
 Dec 09 10:47:40 ubuntu-lab systemd[1]: Started m4-oneshot.timer - M4C2. Temporizador de auditoria cada minuto.</code></pre>
-          <h4>Estado de los logs</h4>
+          <h4>Estado de los registros</h4>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> cat /var/log/m4-audit.log
 2026-12-09T10:47:40+00:00 - Ejecucion de auditoria M4C2 completada
 2026-12-09T10:48:52+00:00 - Ejecucion de auditoria M4C2 completada
