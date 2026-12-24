@@ -45,7 +45,26 @@
           <!-- RELEVANCIA OPERATIVA -->
           <section>
             <div class="callout-box">
+              <span class="tag">service-recovery</span>
+              <span class="tag">incident-response</span>
+              <span class="tag">systemd</span>
+              <span class="tag">service-dependencies</span>
+
               <h3>&gt;_ Relevancia Operativa</h3>
+
+              <p>
+                Diagnóstico y recuperación de servicios Linux que no completan
+                su arranque debido a errores de configuración o ejecución,
+                identificando fallos <code>203/EXEC</code> y analizando las
+                dependencias entre unidades de <code>systemd</code>.
+              </p>
+
+              <p style="margin-top: 0.75rem">
+                Aplicación de procedimientos de análisis de registros,
+                corrección de unidades de servicio y verificación posterior de
+                la activación de servicios y la recuperación de la
+                disponibilidad operativa.
+              </p>
             </div>
           </section>
         </header>
@@ -53,26 +72,256 @@
         <!-- INCIDENCIA OBSERVADA -->
         <section>
           <h2>Incidencia observada</h2>
+          <p>
+            Tras una ventana de mantenimiento, el servidor presenta un estado
+            global
+            <code>degraded</code> debido al fallo de un servicio de
+            infraestructura. La aplicación de negocio no está operativa y la
+            inspección inicial de las unidades fallidas identifica
+            <code>m4t1-backend.service</code> como servicio afectado, sin que
+            todavía se conozca la causa del fallo.
+          </p>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl is-system-running
+degraded
+<span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl --failed
+  UNIT                 LOAD   ACTIVE SUB    DESCRIPTION
+<span style="color: var(--brand-primary);">● m4t1-backend.service</span> loaded <span style="color: var(--brand-primary);">failed failed</span> M4T1. Servicio Backend Interno
+
+<span style="color: var(--text-tertiary);">Legend: LOAD   → Reflects whether the unit definition was properly loaded.
+        ACTIVE → The high-level unit activation state, i.e. generalization of SUB.
+        SUB    → The low-level unit activation state, values depend on unit type.</span>
+
+1 loaded units listed.</code></pre>
         </section>
 
         <!--INVESTIGACIÓN Y CAUSA RAÍZ -->
         <section>
           <h2>Investigación y causa raíz</h2>
+          <h3>Intervención</h3>
+          <div class="card" style="margin-top: 1.5rem">
+            <p>
+              <strong>Criterio inicial de investigación</strong><br />
+              La investigación comienza examinando la unidad
+              <code>m4t1-backend.service</code>, identificada como fallida
+              durante el triaje inicial. Dado que la aplicación
+              <code>m4t1-frontend.service</code> mantiene una dependencia
+              explícita mediante <code>Requires=</code>, resulta necesario
+              determinar si el fallo del servicio base es el origen de la
+              indisponibilidad de la aplicación.<br />
+              Para acotar el diagnóstico, las consultas se centran en el estado
+              de la unidad afectada, sus registros de ejecución y la
+              configuración efectiva de ambas unidades.
+            </p>
+          </div>
+          <h4>1. Inspección del estado del servicio base</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status m4t1-backend.service
+<span style="color: var(--brand-primary);">×</span> m4t1-backend.service - M4T1. Servicio Backend Interno
+     Loaded: loaded (/etc/systemd/system/m4t1-backend.service; static)
+     Active: <span style="color: var(--brand-primary);">failed</span> (Result: exit-code) since Thu 2026-12-24 14:26:10 UTC; 15min ago
+   Duration: 16ms
+    Process: 9260 ExecStart=/opt/m4lab/backend_service.sh <span style="color: var(--brand-primary);">(code=exited, status=203/EXEC)</span>
+   Main PID: 9260 (code=exited, status=203/EXEC)
+        CPU: 7ms
+
+Dec 24 14:26:10 ubuntu-lab systemd[1]: Started m4t1-backend.service - M4T1. Servicio Backend Interno.
+Dec 24 14:26:10 ubuntu-lab systemd[1]: <strong>m4t1-backend.service: Main process exited, code=exited, status=203/EXEC</strong>
+Dec 24 14:26:10 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t1-backend.service: Failed with result 'exit-code'.</span></code></pre>
+          <h4>2. Análisis de los registros de ejecución</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl -u m4t1-backend.service
+Dec 24 14:26:10 ubuntu-lab systemd[1]: Started m4t1-backend.service - M4T1. Servicio Backend Interno.
+Dec 24 14:26:10 ubuntu-lab systemd[1]: <strong>m4t1-backend.service: Main process exited, code=exited, status=203/EXEC</strong>
+Dec 24 14:26:10 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t1-backend.service: Failed with result 'exit-code'.</span></code></pre>
+          <h4>3. Auditoría de la definición de la unidad</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4t1-backend.service
+<span class="prompt-symbol"># /etc/systemd/system/m4t1-backend.service</span>
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=M4T1. Servicio Backend Interno
+
+<span style="color: var(--brand-primary);">[Service]</span>
+Type=simple
+ExecStart=/opt/m4lab/backend_service.sh</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> ls -l /opt/m4lab/backend_srv.sh
+-rw-r--r-- 1 root root 48 Dec 24 13:33 /opt/m4lab/backend_srv.sh</code></pre>
+          <h4>4. Análisis de la cadena de dependencias</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4t1-frontend.service
+<span class="prompt-symbol"># /etc/systemd/system/m4t1-frontend.service</span>
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=M4T1. Aplicacion Frontend
+Requires=m4t1-backend.service
+After=m4t1-backend.service
+
+<span style="color: var(--brand-primary);">[Service]</span>
+Type=simple
+ExecStart=/bin/sleep 3600
+
+<span style="color: var(--brand-primary);">[Install]</span>
+WantedBy=multi-user.target</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl list-dependencies --reverse m4t1-backend.service
+m4t1-backend.service
+<span class="prompt-symbol">●</span> └─m4t1-frontend.service</code></pre>
+          <h3>Interpretación</h3>
+          <p>
+            El análisis de los registros de
+            <code>m4t1-backend.service</code> identifica un fallo durante la
+            fase de ejecución del proceso, reflejado en el código de salida
+            <code>203/EXEC</code>. La inspección de la unidad permite comprobar
+            que la directiva <code>ExecStart=</code> referencia una ruta
+            inexistente: <code>/opt/m4lab/backend_service.sh</code>, mientras
+            que el ejecutable disponible en el sistema es
+            <code>/opt/m4lab/backend_srv.sh</code>.
+          </p>
+
+          <p>
+            Además, la comprobación de los permisos del archivo revela que el
+            script carece inicialmente del permiso de ejecución. Por tanto, la
+            incidencia presenta dos errores de configuración: una referencia
+            incorrecta al ejecutable y unos permisos insuficientes para su
+            ejecución directa.
+          </p>
+
+          <p>
+            La indisponibilidad del frontend es consecuencia del acoplamiento
+            establecido mediante <code>Requires=</code>. Al no poder arrancar el
+            backend, <code>systemd</code> impide completar la activación del
+            servicio dependiente. <br />El fallo de la aplicación no constituye
+            la causa raíz, sino un efecto secundario de la incidencia en el
+            servicio base.
+          </p>
         </section>
 
         <!-- CORRECCIÓN APLICADA -->
         <section>
           <h2>Corrección aplicada</h2>
+
+          <p>
+            Se corrige la directiva <code>ExecStart=</code> de la unidad
+            <code>m4t1-backend.service</code>, sustituyendo la ruta inexistente
+            por la ubicación real del script
+            <code>/opt/m4lab/backend_srv.sh</code>. Asimismo, se restablecen los
+            permisos de ejecución del archivo para permitir su invocación por
+            <code>systemd</code>. Se mantienen el tipo de servicio y el resto de
+            la configuración original.
+          </p>
+          <h3>Directiva</h3>
+          <h4>Directiva original</h4>
+          <pre><code>ExecStart=/opt/m4lab/backend_service.sh</code></pre>
+
+          <h4>Directiva corregida</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4t1-backend.service
+<span class="prompt-symbol"># /etc/systemd/system/m4t1-backend.service</span>
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=M4T1. Servicio Backend Interno
+
+<span style="color: var(--brand-primary);">[Service]</span>
+Type=simple
+ExecStart=/opt/m4lab/backend_srv.sh</code></pre>
+          <h3>Permisos</h3>
+          <h4>Permisos originales</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> ls -l /opt/m4lab/backend_srv.sh
+-rw-r--r-- 1 root root 48 Dec 24 13:33 /opt/m4lab/backend_srv.sh</code></pre>
+
+          <h4>Intervención</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo chmod 755 /opt/m4lab/backend_srv.sh
+ricardo@ubuntu-lab:~$ ls -l /opt/m4lab/backend_srv.sh
+-rwxr-xr-x 1 root root 48 Dec 24 13:33 <span class="prompt-symbol">/opt/m4lab/backend_srv.sh</span></code></pre>
         </section>
 
         <!-- VERIFICACIONES POSTERIORES -->
         <section>
           <h2>Verificaciones posteriores</h2>
+          <h3>Matriz de verificación</h3>
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Prueba de validación</th>
+                  <th>Comando de ejecución</th>
+                  <th>Resultado esperado</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Recuperación del servicio backend</td>
+                  <td><code>systemctl is-active m4t1-backend.service</code></td>
+                  <td>Estado <code>active</code>.</td>
+                </tr>
+                <tr>
+                  <td>Activación del servicio frontend</td>
+                  <td>
+                    <code>systemctl is-active m4t1-frontend.service</code>
+                  </td>
+                  <td>Estado <code>active</code>.</td>
+                </tr>
+                <tr>
+                  <td>Recuperación del estado global</td>
+                  <td><code>systemctl is-system-running</code></td>
+                  <td>Estado <code>running</code>, sin unidades fallidas.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>Verificaciones</h3>
+          <h4>Recuperación del servicio backend</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl is-active m4t1-backend.service
+active</code></pre>
+          <h4>Activación del servicio frontend</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl is-active m4t1-frontend.service
+active</code></pre>
+          <h4>Recuperación del estado global</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl is-system-running
+running
+<span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl --failed
+  UNIT LOAD ACTIVE SUB DESCRIPTION
+----------------------------------
+
+0 loaded units listed.</code></pre>
+          <h3>Interpretación</h3>
+
+          <p>
+            Las verificaciones confirman que los servicios
+            <code>m4t1-backend.service</code> y
+            <code>m4t1-frontend.service</code> han recuperado su funcionamiento,
+            alcanzando ambos el estado <code>active</code>.
+          </p>
+
+          <p>
+            La recuperación del servicio backend permite satisfacer la
+            dependencia
+            <code>Requires=</code> definida en la unidad frontend, posibilitando
+            también su activación. Se restablece así la cadena de arranque entre
+            ambos servicios.
+          </p>
+
+          <p>
+            El estado global <code>running</code> y la ausencia de unidades
+            fallidas confirman que la incidencia ha quedado resuelta.
+          </p>
         </section>
 
         <!-- EVIDENCIAS DE TERMINAL -->
         <section>
           <h2>Evidencias de terminal</h2>
+          <h3>Diagnóstico de la causa raíz</h3>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status m4t1-backend.service
+<span style="color: var(--brand-primary);">×</span> m4t1-backend.service - M4T1. Servicio Backend Interno
+     Loaded: loaded (/etc/systemd/system/m4t1-backend.service; static)
+     Active: <span style="color: var(--brand-primary);">failed</span> (Result: exit-code) since Thu 2026-12-24 14:26:10 UTC; 15min ago
+   Duration: 16ms
+    Process: 9260 ExecStart=/opt/m4lab/backend_service.sh <span style="color: var(--brand-primary);">(code=exited, status=203/EXEC)</span>
+   Main PID: 9260 (code=exited, status=203/EXEC)
+        CPU: 7ms
+
+Dec 24 14:26:10 ubuntu-lab systemd[1]: Started m4t1-backend.service - M4T1. Servicio Backend Interno.
+Dec 24 14:26:10 ubuntu-lab systemd[1]: <strong>m4t1-backend.service: Main process exited, code=exited, status=203/EXEC</strong>
+Dec 24 14:26:10 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t1-backend.service: Failed with result 'exit-code'.</span></code></pre>
+          <h3>Recuperación</h3>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl is-system-running
+running
+<span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl --failed
+  UNIT LOAD ACTIVE SUB DESCRIPTION
+----------------------------------
+
+0 loaded units listed.</code></pre>
         </section>
       </div>
     </main>
