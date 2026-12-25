@@ -35,12 +35,37 @@
             <code>timer</code> y <code>mount</code> problemáticas
           </h1>
 
-          <p class="lead-text">Introducir presentación</p>
+          <p class="lead-text">
+            Diagnóstico y resolución de incidencias en unidades
+            <code>systemd</code> de tipo <code>.socket</code>,
+            <code>.timer</code> y <code>.mount</code> mediante la identificación
+            de conflictos de puertos TCP, referencias incorrectas a servicios y
+            errores en la configuración de puntos de montaje y dispositivos de
+            almacenamiento.
+          </p>
 
           <!-- RELEVANCIA OPERATIVA -->
           <section>
             <div class="callout-box">
+              <span class="tag">incident-response</span>
+              <span class="tag">service-recovery</span>
+              <span class="tag">systemd</span>
+              <span class="tag">operational-monitoring</span>
+
               <h3>&gt;_ Relevancia Operativa</h3>
+
+              <p>
+                Capacidad para abordar incidencias que afectan a la
+                disponibilidad de servicios y recursos de un sistema Linux,
+                siguiendo un proceso de diagnóstico, identificación de la causa
+                y recuperación.
+              </p>
+
+              <p style="margin-top: 0.75rem">
+                Aplicación de procedimientos de intervención controlada y
+                verificación posterior para comprobar que los recursos afectados
+                recuperan su funcionamiento esperado.
+              </p>
             </div>
           </section>
         </header>
@@ -48,26 +73,331 @@
         <!-- INCIDENCIA OBSERVADA -->
         <section>
           <h2>Incidencia observada</h2>
+          <p>
+            Durante las comprobaciones de disponibilidad de los servicios
+            auxiliares del servidor, se detectan anomalías en tres unidades de
+            <code>systemd</code>:
+          </p>
+          <ul class="custom-list">
+            <li>Un socket que no consigue establecer su puerto de escucha.</li>
+            <li>
+              Un temporizador que no consigue iniciarse debido a una referencia
+              a un servicio inexistente.
+            </li>
+            <li>
+              Una unidad de montaje que no consigue habilitar el acceso a su
+              punto de montaje.
+            </li>
+          </ul>
+          <h3>Intervención</h3>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl --failed
+  UNIT                 LOAD   ACTIVE SUB    DESCRIPTION
+<span style="color: var(--brand-primary);">● m4t2-listener.socket</span> loaded <span style="color: var(--brand-primary);">failed failed</span> Socket en conflicto M4T2
+
+<span style="color: var(--text-tertiary);">Legend: LOAD   → Reflects whether the unit definition was properly loaded.
+        ACTIVE → The high-level unit activation state, i.e. generalization of SUB.
+        SUB    → The low-level unit activation state, values depend on unit type.</span>
+
+1 loaded units listed.</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status m4t2-backup.timer --no-pager
+○ m4t2-backup.timer - Timer con referencia rota M4T2
+     Loaded: loaded (/etc/systemd/system/m4t2-backup.timer; static)
+     Active: inactive (dead)
+    Trigger: n/a
+   Triggers: ● m4t2-job-inexistente.service
+
+Dec 25 12:34:25 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t2-backup.timer: Refusing to start, unit m4t2-job-inexistente.service to trigger not loaded.</span>
+Dec 25 12:34:25 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">Failed to start m4t2-backup.timer - Timer con referencia rota M4T2.</span></code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl -u mnt-m4t2fail.mount -n 5 --no-pager
+Dec 25 12:29:15 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">Dependency failed for mnt-m4t2fail.mount - Montaje fallido simulado M4T2.</span>
+Dec 25 12:29:15 ubuntu-lab systemd[1]: <strong>mnt-m4t2fail.mount: Job mnt-m4t2fail.mount/start failed with result 'dependency'.</strong></code></pre>
+          <h3>Interpretación</h3>
+          <p>
+            La inspección inicial identifica tres incidencias: el socket
+            <code>m4t2-listener.socket</code> no consigue establecer su puerto
+            de escucha; el temporizador <code>m4t2-backup.timer</code> no puede
+            iniciarse porque referencia un servicio inexistente; y la unidad
+            <code>mnt-m4t2fail.mount</code> no consigue iniciar el montaje
+            debido a una dependencia no satisfecha.
+          </p>
         </section>
 
-        <!--INVESTIGACIÓN Y CAUSA RAÍZ -->
+        <!-- INVESTIGACIÓN Y CAUSA RAÍZ -->
         <section>
           <h2>Investigación y causa raíz</h2>
+          <h3>Intervención</h3>
+
+          <div class="card" style="margin-top: 1.5rem">
+            <p>
+              <strong>Criterio inicial de investigación</strong><br />
+              La investigación se centra en las tres unidades identificadas
+              durante el triaje: <code>m4t2-listener.socket</code>,
+              <code>m4t2-backup.timer</code> y <code>mnt-m4t2fail.mount</code>.
+              Se examinan sus registros de ejecución y sus respectivas
+              definiciones para identificar los elementos que impiden su
+              funcionamiento.
+            </p>
+          </div>
+
+          <h4>1. Diagnóstico del fallo de escucha del socket</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> ss -ltnp 'sport = :19191'
+State     Recv-Q      Send-Q           Local Address:Port           Peer Address:Port     Process</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4t2-listener.socket
+<span class="prompt-symbol"># /etc/systemd/system/m4t2-listener.socket</span>
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=Socket en conflicto M4T2
+
+<span style="color: var(--brand-primary);">[Socket]</span>
+ListenStream=127.0.0.1:19191
+Service=m4t2-job.service</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl -u m4t2-listener.socket -n 10 --no-pager
+Dec 25 12:25:44 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t2-listener.socket: Failed to receive listening socket (127.0.0.1:19191): Input/output error</span>
+Dec 25 12:25:44 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t2-listener.socket: Failed to listen on sockets: Input/output error</span>
+Dec 25 12:25:44 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t2-listener.socket: Failed with result 'resources'.</span>
+Dec 25 12:25:44 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">Failed to listen on m4t2-listener.socket - Socket en conflicto M4T2.</span></code></pre>
+
+          <h4>2. Análisis de la referencia del temporizador</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status m4t2-backup.timer --no-pager
+○ m4t2-backup.timer - Timer con referencia rota M4T2
+     Loaded: loaded (/etc/systemd/system/m4t2-backup.timer; static)
+     Active: inactive (dead)
+    Trigger: n/a
+   Triggers: ● m4t2-job-inexistente.service
+
+Dec 25 12:34:25 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t2-backup.timer: Refusing to start, unit m4t2-job-inexistente.service to trigger not loaded.</span>
+Dec 25 12:34:25 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">Failed to start m4t2-backup.timer - Timer con referencia rota M4T2.</span></code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4t2-backup.timer
+<span class="prompt-symbol"># /etc/systemd/system/m4t2-backup.timer</span>
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=Timer con referencia rota M4T2
+
+<span style="color: var(--brand-primary);">[Timer]</span>
+OnActiveSec=15s
+Unit=m4t2-job-inexistente.service</code></pre>
+          <h4>3. Inspección de la unidad de montaje</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat mnt-m4t2fail.mount
+<span class="prompt-symbol"># /etc/systemd/system/mnt-m4t2fail.mount</span>
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=Montaje fallido simulado M4T2
+
+<span style="color: var(--brand-primary);">[Mount]</span>
+What=/dev/sdz99
+Where=/mnt/m4t2fail
+Type=ext4</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl -u mnt-m4t2fail.mount -n 10 --no-pager
+Dec 25 12:29:15 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">Dependency failed for mnt-m4t2fail.mount - Montaje fallido simulado M4T2.</span>
+Dec 25 12:29:15 ubuntu-lab systemd[1]: <strong>mnt-m4t2fail.mount: Job mnt-m4t2fail.mount/start failed with result 'dependency'.</strong></code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> ls -l /dev/sdz99
+ls: cannot access '/dev/sdz99': No such file or directory</code></pre>
+
+          <h3>Interpretación</h3>
+          <p>
+            El análisis de <code>m4t2-listener.socket</code> confirma que
+            <code>systemd</code> no consigue establecer el puerto de escucha
+            <code>127.0.0.1:19191</code>, finalizando la activación con el
+            resultado <code>resources</code>. La consulta de la tabla de sockets
+            no muestra ningún proceso escuchando en ese puerto en el momento de
+            la comprobación. Por tanto, las evidencias disponibles confirman el
+            fallo al reservar el socket, pero no permiten identificar de forma
+            concluyente qué proceso o circunstancia provocó el conflicto
+            inicial.
+          </p>
+
+          <p>
+            En <code>m4t2-backup.timer</code>, los registros muestran que
+            <code>systemd</code> rechaza el inicio del temporizador porque la
+            unidad indicada en <code>Unit=</code>,
+            <code>m4t2-job-inexistente.service</code>, no está cargada. La causa
+            raíz se encuentra en una referencia incorrecta dentro de la
+            configuración del temporizador. Como consecuencia, la planificación
+            no llega a activarse y la tarea asociada no puede ejecutarse.
+          </p>
+
+          <p>
+            La inspección de <code>mnt-m4t2fail.mount</code> permite identificar
+            que la directiva <code>What=</code> referencia
+            <code>/dev/sdz99</code>, un dispositivo que no existe en el sistema.
+            Esta ausencia impide satisfacer la dependencia del dispositivo
+            necesaria para iniciar el montaje, provocando el fallo de la
+            operación. La causa raíz es, por tanto, una referencia a un
+            dispositivo de almacenamiento inexistente.
+          </p>
         </section>
 
         <!-- CORRECCIÓN APLICADA -->
         <section>
           <h2>Corrección aplicada</h2>
+
+          <p>
+            Se corrigen las configuraciones de las tres unidades de
+            <code>systemd</code> afectadas. Se libera el puerto TCP requerido
+            por el socket, se restablece la referencia válida del temporizador y
+            se sustituye el origen inexistente de la unidad de montaje por un
+            sistema de archivos temporal <code>tmpfs</code>. Se mantienen el
+            propósito y el resto de la configuración de cada unidad.
+          </p>
+
+          <h3>Socket</h3>
+
+          <h4>Configuración original</h4>
+          <pre><code>ListenStream=127.0.0.1:19191
+Service=m4t2-job.service</code></pre>
+          <h4>Verificación de la configuración</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4t2-listener.socket
+<span class="prompt-symbol"># /etc/systemd/system/m4t2-listener.socket</span>
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=Socket en conflicto M4T2
+
+<span style="color: var(--brand-primary);">[Socket]</span>
+ListenStream=127.0.0.1:19191
+Service=m4t2-job.service</code></pre>
+          <h4>Intervención</h4>
+          <p>
+            Se detiene el proceso que ocupa el puerto, una vez identificado,
+            para liberar el recurso antes de iniciar la unidad socket.
+          </p>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo ss -ltnp 'sport = :19191'
+State      Recv-Q     Send-Q          Local Address:Port            Peer Address:Port     Process
+LISTEN     0          1                   127.0.0.1:19191                0.0.0.0:*         users:(("python3",pid=2523,fd=3))</code></pre>
+
+          <h3>Temporizador</h3>
+
+          <h4>Directiva original</h4>
+          <pre><code>Unit=m4t2-job-inexistente.service</code></pre>
+
+          <h4>Directiva corregida</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4t2-backup.timer
+<span class="prompt-symbol"># /etc/systemd/system/m4t2-backup.timer</span>
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=Timer con referencia rota M4T2
+
+<span style="color: var(--brand-primary);">[Timer]</span>
+OnActiveSec=15s
+Unit=m4t2-job.service</code></pre>
+
+          <h3>Unidad de montaje</h3>
+
+          <h4>Directiva original</h4>
+          <pre><code>What=/dev/sdz99</code></pre>
+
+          <h4>Directiva corregida</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat mnt-m4t2fail.mount
+<span class="prompt-symbol"># /etc/systemd/system/mnt-m4t2fail.mount</span>
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=Montaje fallido simulado M4T2
+
+<span style="color: var(--brand-primary);">[Mount]</span>
+What=tmpfs
+Where=/mnt/m4t2fail
+Type=tmpfs</code></pre>
         </section>
 
         <!-- VERIFICACIONES POSTERIORES -->
         <section>
           <h2>Verificaciones posteriores</h2>
+
+          <h3>Matriz de verificación</h3>
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Prueba de validación</th>
+                  <th>Comando de ejecución</th>
+                  <th>Resultado esperado</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Recuperación del socket</td>
+                  <td><code>systemctl is-active m4t2-listener.socket</code></td>
+                  <td>Estado <code>active</code>.</td>
+                </tr>
+                <tr>
+                  <td>Disponibilidad del puerto TCP</td>
+                  <td><code>ss -ltn 'sport = :19191'</code></td>
+                  <td>Puerto <code>127.0.0.1:19191</code> en escucha.</td>
+                </tr>
+                <tr>
+                  <td>Recuperación del temporizador</td>
+                  <td><code>systemctl is-active m4t2-backup.timer</code></td>
+                  <td>Estado <code>active</code>.</td>
+                </tr>
+                <tr>
+                  <td>Recuperación de la unidad de montaje</td>
+                  <td><code>systemctl is-active mnt-m4t2fail.mount</code></td>
+                  <td>Estado <code>active</code>.</td>
+                </tr>
+                <tr>
+                  <td>Verificación del punto de montaje</td>
+                  <td><code>findmnt /mnt/m4t2fail</code></td>
+                  <td>Sistema de archivos <code>tmpfs</code> montado.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Verificaciones</h3>
+
+          <h4>Recuperación del socket</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl is-active m4t2-listener.socket
+active</code></pre>
+
+          <h4>Disponibilidad del puerto TCP</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo ss -ltnp 'sport = :19191'
+State      Recv-Q     Send-Q          Local Address:Port            Peer Address:Port     Process
+LISTEN     0          4096                127.0.0.1:19191                0.0.0.0:*         users:(("systemd",pid=1,fd=88))</code></pre>
+
+          <h4>Activación del temporizador</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl is-active m4t2-backup.timer
+active</code></pre>
+
+          <h4>Recuperación de la unidad de montaje</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl is-active mnt-m4t2fail.mount
+active</code></pre>
+
+          <h4>Verificación del punto de montaje</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> findmnt /mnt/m4t2fail
+TARGET        SOURCE
+                    FSTYPE OPTIONS
+/mnt/m4t2fail tmpfs tmpfs  rw,relatime,inode64</code></pre>
+
+          <h3>Interpretación</h3>
+
+          <p>
+            Las verificaciones permiten comprobar que las tres unidades de
+            <code>systemd</code> han recuperado su funcionamiento. El socket
+            permanece activo y dispone del puerto TCP configurado para la
+            escucha, el temporizador queda habilitado para activar el servicio
+            asociado y la unidad de montaje establece correctamente el sistema
+            de archivos temporal en el punto indicado.
+          </p>
+
+          <p>
+            La comprobación de <code>findmnt</code> permite verificar que
+            <code>tmpfs</code> se encuentra montado en
+            <code>/mnt/m4t2fail</code>, confirmando la recuperación de la unidad
+            de montaje.
+          </p>
         </section>
 
         <!-- EVIDENCIAS DE TERMINAL -->
         <section>
           <h2>Evidencias de terminal</h2>
+          <h3>Recuperación del socket y reserva del puerto TCP</h3>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl is-active m4t2-listener.socket
+active</code></pre>
+
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo ss -ltnp 'sport = :19191'
+State      Recv-Q     Send-Q          Local Address:Port            Peer Address:Port     Process
+LISTEN     0          4096                127.0.0.1:19191                0.0.0.0:*         users:(("systemd",pid=1,fd=88))</code></pre>
+          <h3>Recuperación de la unidad de montaje</h3>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl is-active mnt-m4t2fail.mount
+active</code></pre>
+
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> findmnt /mnt/m4t2fail
+TARGET        SOURCE
+                    FSTYPE OPTIONS
+/mnt/m4t2fail tmpfs tmpfs  rw,relatime,inode64</code></pre>
         </section>
       </div>
     </main>
