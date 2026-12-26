@@ -46,32 +46,423 @@
           </p>
 
           <!-- RELEVANCIA OPERATIVA -->
-          <section></section>
+          <section>
+            <div class="callout-box">
+              <span class="tag">incident-response</span>
+              <span class="tag">service-recovery</span>
+              <span class="tag">systemd</span>
+              <span class="tag">troubleshooting</span>
+
+              <h3>&gt;_ Relevancia Operativa</h3>
+
+              <p>
+                Capacidad para diagnosticar y resolver incidencias que afectan a
+                la disponibilidad de servicios Linux, identificando bucles de
+                reinicio, bloqueos durante el arranque e incompatibilidades en
+                la configuración de unidades <code>systemd</code>.
+              </p>
+
+              <p style="margin-top: 0.75rem">
+                Aplicación de procedimientos de recuperación mediante la
+                corrección de procesos y políticas de reinicio, junto con la
+                verificación del estado operativo de los servicios y la ausencia
+                de nuevos fallos.
+              </p>
+            </div>
+          </section>
         </header>
 
         <!-- INCIDENCIA OBSERVADA -->
         <section>
           <h2>Incidencia observada</h2>
+          <p>
+            Durante las comprobaciones de estabilidad y disponibilidad de los
+            servicios del servidor, se detectan anomalías en dos unidades de
+            <code>systemd</code>:
+          </p>
+          <ul class="custom-list">
+            <li>
+              Un servicio que entra en un bucle continuo de reinicio tras
+              finalizar cada ejecución con un código de error, hasta alcanzar el
+              límite de intentos de arranque.
+            </li>
+            <li>
+              Un servicio que permanece bloqueado durante la fase de arranque
+              debido a una declaración incorrecta del tipo de unidad
+              <code>Type=forking</code>, incompatible con el comportamiento del
+              proceso ejecutado.
+            </li>
+          </ul>
+
+          <h3>Intervención</h3>
+          <h4><code>m4t3-loop.service</code></h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl --failed
+  UNIT              LOAD   ACTIVE SUB    DESCRIPTION
+<span style="color: var(--brand-primary);">● m4t3-hang.service</span> loaded <span style="color: var(--brand-primary);">failed failed</span> Servicio bloqueado en activating M4T3
+<span style="color: var(--brand-primary);">● m4t3-loop.service</span> loaded <span style="color: var(--brand-primary);">failed failed</span> Servicio en bucle de reinicio M4T3
+
+<span style="color: var(--text-tertiary);">Legend: LOAD   → Reflects whether the unit definition was properly loaded.
+        ACTIVE → The high-level unit activation state, i.e. generalization of SUB.
+        SUB    → The low-level unit activation state, values depend on unit type.</span>
+
+2 loaded units listed.</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl -u m4t3-loop.service -n 12 --no-pager
+Dec 26 10:12:00 ubuntu-lab crash_loop.sh[1882]: 2026-12-26T10:12:00+00:00 - Error critico simulado: saliendo con codigo 1
+Dec 26 10:12:00 ubuntu-lab systemd[1]: <strong>m4t3-loop.service: Main process exited, code=exited, status=1/FAILURE</strong>
+Dec 26 10:12:00 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t3-loop.service: Failed with result 'exit-code'.</span>
+Dec 26 10:12:01 ubuntu-lab systemd[1]: m4t3-loop.service: Scheduled restart job, restart counter is at 3.
+Dec 26 10:12:01 ubuntu-lab systemd[1]: Started m4t3-loop.service - Servicio en bucle de reinicio M4T3.
+Dec 26 10:12:01 ubuntu-lab crash_loop.sh[1885]: 2026-12-26T10:12:01+00:00 - Error critico simulado: saliendo con codigo 1
+Dec 26 10:12:01 ubuntu-lab systemd[1]: <strong>m4t3-loop.service: Main process exited, code=exited, status=1/FAILURE</strong>
+Dec 26 10:12:01 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t3-loop.service: Failed with result 'exit-code'.</span>
+Dec 26 10:12:02 ubuntu-lab systemd[1]: m4t3-loop.service: Scheduled restart job, restart counter is at 4.
+Dec 26 10:12:02 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t3-loop.service: Start request repeated too quickly.</span>
+Dec 26 10:12:02 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t3-loop.service: Failed with result 'exit-code'.</span>
+Dec 26 10:12:02 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">Failed to start m4t3-loop.service - Servicio en bucle de reinicio M4T3.</span></code></pre>
+          <h4><code>m4t3-hang.service</code></h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status m4t3-hang.service --no-pager
+● m4t3-hang.service - Servicio bloqueado en activating M4T3
+     Loaded: loaded (/etc/systemd/system/m4t3-hang.service; static)
+     Active: activating (start) since Sat 2026-12-26 10:31:49 UTC; 9s ago
+  Cntrl PID: 1957 (sleep)
+      Tasks: 1 (limit: 4600)
+     Memory: 192.0K (peak: 332.0K)
+        CPU: 6ms
+     CGroup: /system.slice/m4t3-hang.service
+             └─<span style="color: var(--text-tertiary);">1957 /bin/sleep 3600</span>
+
+Dec 26 10:31:49 ubuntu-lab systemd[1]: Starting m4t3-hang.service - Servicio bloqueado en activating M4T3...</code></pre>
+          <h4>Árbol de procesos de <code>cgroup</code></h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemd-cgls /system.slice/m4t3-hang.service
+CGroup /system.slice/m4t3-hang.service:
+└─<span style="color: var(--text-tertiary);">1957 /bin/sleep 3600</span></code></pre>
+          <h3>Interpretación</h3>
+          <p>
+            La inspección inicial identifica dos comportamientos anómalos:
+            <code>m4t3-loop.service</code> termina repetidamente con código de
+            error, provocando sucesivos intentos de reinicio hasta que
+            <code>systemd</code> bloquea nuevas activaciones mediante
+            <code>start-limit-hit</code>. Por su parte,
+            <code>m4t3-hang.service</code> permanece en estado
+            <code>activating (start)</code> porque el tipo
+            <code>forking</code> espera que el proceso inicial finalice tras
+            crear un proceso en segundo plano, comportamiento que no se produce
+            con el comando <code>sleep 3600</code>.
+          </p>
         </section>
 
         <!-- INVESTIGACIÓN Y CAUSA RAÍZ -->
         <section>
           <h2>Investigación y causa raíz</h2>
+
+          <h3>Intervención</h3>
+
+          <div class="card" style="margin-top: 1.5rem">
+            <p>
+              <strong>Criterio inicial de investigación</strong><br />
+              Se analizan los registros de <code>systemd</code>, las
+              definiciones de las unidades y los procesos asociados para
+              identificar el origen de los fallos de arranque y determinar por
+              qué los servicios no alcanzan un estado operativo estable.
+            </p>
+          </div>
+
+          <h4>1. Diagnóstico del bucle de reinicio</h4>
+
+          <p>
+            Se examinan los registros del servicio, su configuración y el
+            comportamiento del script ejecutado para identificar la causa de los
+            fallos repetidos y la intervención del mecanismo de limitación de
+            arranques de <code>systemd</code>.
+          </p>
+
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl -u m4t3-loop.service -n 15 --no-pager
+Dec 26 10:11:58 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t3-loop.service: Failed with result 'exit-code'.</span>
+Dec 26 10:12:00 ubuntu-lab systemd[1]: m4t3-loop.service: Scheduled restart job, restart counter is at 2.
+Dec 26 10:12:00 ubuntu-lab systemd[1]: Started m4t3-loop.service - Servicio en bucle de reinicio M4T3.
+Dec 26 10:12:00 ubuntu-lab crash_loop.sh[1882]: 2026-12-26T10:12:00+00:00 - Error critico simulado: saliendo con codigo 1
+Dec 26 10:12:00 ubuntu-lab systemd[1]: <strong>m4t3-loop.service: Main process exited, code=exited, status=1/FAILURE</strong>
+Dec 26 10:12:00 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t3-loop.service: Failed with result 'exit-code'.</span>
+Dec 26 10:12:01 ubuntu-lab systemd[1]: m4t3-loop.service: Scheduled restart job, restart counter is at 3.
+Dec 26 10:12:01 ubuntu-lab systemd[1]: Started m4t3-loop.service - Servicio en bucle de reinicio M4T3.
+Dec 26 10:12:01 ubuntu-lab crash_loop.sh[1885]: 2026-12-26T10:12:01+00:00 - Error critico simulado: saliendo con codigo 1
+Dec 26 10:12:01 ubuntu-lab systemd[1]: <strong>m4t3-loop.service: Main process exited, code=exited, status=1/FAILURE</strong>
+Dec 26 10:12:01 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t3-loop.service: Failed with result 'exit-code'.</span>
+Dec 26 10:12:02 ubuntu-lab systemd[1]: m4t3-loop.service: Scheduled restart job, restart counter is at 4.
+Dec 26 10:12:02 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t3-loop.service: Start request repeated too quickly.</span>
+Dec 26 10:12:02 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t3-loop.service: Failed with result 'exit-code'.</span>
+Dec 26 10:12:02 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">Failed to start m4t3-loop.service - Servicio en bucle de reinicio M4T3.</span></code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4t3-loop.service
+<span class="prompt-symbol"># /etc/systemd/system/m4t3-loop.service</span>
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=Servicio en bucle de reinicio M4T3
+StartLimitIntervalSec=30s
+StartLimitBurst=4
+
+<span style="color: var(--brand-primary);">[Service]</span>
+Type=simple
+ExecStart=/opt/m4lab/crash_loop.sh
+Restart=always
+RestartSec=1s</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> cat /opt/m4lab/crash_loop.sh
+#!/bin/bash
+echo "$(date -Iseconds) - Error critico simulado: saliendo con codigo 1" >&2
+exit 1</code></pre>
+
+          <h4>2. Análisis del bloqueo durante el arranque</h4>
+
+          <p>
+            Se revisan los registros y la configuración de la unidad para
+            determinar por qué el servicio permanece en estado
+            <code>activating (start)</code> y no completa correctamente su
+            proceso de inicialización.
+          </p>
+
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl -u m4t3-hang.service -n 15 --no-pager
+Dec 26 10:31:49 ubuntu-lab systemd[1]: Starting m4t3-hang.service - Servicio bloqueado en activating M4T3...
+Dec 26 10:32:04 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t3-hang.service: start operation timed out. Terminating.</span>
+Dec 26 10:32:04 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t3-hang.service: Failed with result 'timeout'.</span>
+Dec 26 10:32:04 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">Failed to start m4t3-hang.service - Servicio bloqueado en activating M4T3.</span></code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4t3-hang.service
+<span class="prompt-symbol"># /etc/systemd/system/m4t3-hang.service</span>
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=Servicio bloqueado en activating M4T3
+
+<span style="color: var(--brand-primary);">[Service]</span>
+Type=forking
+ExecStart=/bin/sleep 3600
+TimeoutStartSec=15s</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl show m4t3-hang.service -p Type -p TimeoutStartUSec -p Result -p ActiveState -p SubState -p ExecStart
+Type=forking
+TimeoutStartUSec=15s
+Result=timeout
+ExecStart={ path=/bin/sleep ; argv[]=/bin/sleep 3600 ; ignore_errors=no ; start_time=[Sat 2026-12-26 10:31:49 UTC] ; stop_time=[Sat 2026-12-26 10:32:04 UTC] ; pid=1957 ; code=killed ; status=15/TERM }
+ActiveState=failed
+SubState=failed</code></pre>
+
+          <h3>Interpretación</h3>
+          <p>
+            El bucle de reinicio se origina en la ejecución de
+            <code>/opt/m4lab/crash_loop.sh</code>, cuyo código devuelve
+            sistemáticamente un estado de salida <code>1</code>. La directiva
+            <code>Restart=always</code> provoca nuevos intentos de ejecución
+            tras cada fallo, mientras que <code>RestartSec=1s</code> establece
+            el intervalo entre ellos. <br />Al alcanzarse el límite definido por
+            <code>StartLimitBurst=4</code> dentro de
+            <code>StartLimitIntervalSec=30s</code>, <code>systemd</code> rechaza
+            nuevos intentos de arranque.
+            <u
+              >La incidencia combina un fallo persistente del proceso principal
+              con una política de reinicio que no consigue recuperar el
+              servicio</u
+            >.
+          </p>
+
+          <p>
+            El bloqueo durante el arranque se debe a una incompatibilidad entre
+            <code>Type=forking</code> y el comportamiento del proceso
+            <code>/bin/sleep 3600</code>. <br />Este tipo de unidad espera que
+            el proceso inicial se bifurque y finalice, pero
+            <code>sleep</code> permanece en primer plano durante toda su
+            ejecución. Como consecuencia, <code>systemd</code> mantiene la
+            unidad en estado <code>activating (start)</code> hasta alcanzar el
+            límite de <code>TimeoutStartSec=15s</code>, momento en el que
+            termina el proceso y registra el resultado <code>timeout</code>.
+          </p>
         </section>
 
         <!-- CORRECCIÓN APLICADA -->
         <section>
           <h2>Corrección aplicada</h2>
+
+          <p>
+            Se corrige el comportamiento del proceso principal del primer
+            servicio y se adapta su política de reinicio. En el segundo servicio
+            se corrige el tipo de unidad para ajustarlo al comportamiento del
+            proceso ejecutado. Se mantienen los mecanismos de protección y
+            limitación de arranques.
+          </p>
+
+          <h3>Servicio en bucle de reinicio</h3>
+
+          <h4>Configuración original</h4>
+          <pre><code>Restart=always
+RestartSec=1s</code></pre>
+
+          <h4>Intervención</h4>
+          <p>
+            Se sustituye el comportamiento del script, que finalizaba
+            sistemáticamente con código de error, por un proceso de trabajo
+            persistente. Se ajusta la política de reinicio para que
+            <code>systemd</code> solo reinicie el servicio cuando se produzca un
+            fallo.
+          </p>
+
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> cat /opt/m4lab/crash_loop.sh
+#!/bin/bash
+echo "$(date -Iseconds) - Servicio de trabajo M4T3 iniciado"
+exec /bin/sleep infinity</code></pre>
+
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4t3-loop.service
+<span class="prompt-symbol"># /etc/systemd/system/m4t3-loop.service</span>
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=Servicio de trabajo M4T3
+StartLimitIntervalSec=30s
+StartLimitBurst=4
+
+<span style="color: var(--brand-primary);">[Service]</span>
+Type=simple
+ExecStart=/opt/m4lab/crash_loop.sh
+Restart=on-failure
+RestartSec=1s</code></pre>
+
+          <h3>Servicio bloqueado durante el arranque</h3>
+
+          <h4>Directiva original</h4>
+          <pre><code>Type=forking</code></pre>
+
+          <h4>Intervención</h4>
+          <p>
+            Se sustituye <code>Type=forking</code> por <code>Type=simple</code>,
+            ya que el proceso <code>/bin/sleep 3600</code> permanece en primer
+            plano y no realiza una bifurcación durante su inicialización.
+          </p>
+
+          <h4>Configuración corregida</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl cat m4t3-hang.service
+<span class="prompt-symbol"># /etc/systemd/system/m4t3-hang.service</span>
+<span style="color: var(--brand-primary);">[Unit]</span>
+Description=Servicio bloqueado en activating M4T3
+
+<span style="color: var(--brand-primary);">[Service]</span>
+Type=simple
+ExecStart=/bin/sleep 3600
+TimeoutStartSec=15s</code></pre>
         </section>
 
         <!-- VERIFICACIONES POSTERIORES -->
         <section>
           <h2>Verificaciones posteriores</h2>
+
+          <h3>Matriz de verificación</h3>
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Prueba de validación</th>
+                  <th>Comando de ejecución</th>
+                  <th>Resultado esperado</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Recuperación del servicio en bucle</td>
+                  <td><code>systemctl is-active m4t3-loop.service</code></td>
+                  <td>Estado <code>active</code>.</td>
+                </tr>
+                <tr>
+                  <td>Recuperación del servicio bloqueado</td>
+                  <td><code>systemctl is-active m4t3-hang.service</code></td>
+                  <td>Estado <code>active</code>.</td>
+                </tr>
+                <tr>
+                  <td>Verificación de procesos principales</td>
+                  <td>
+                    <code
+                      >systemctl status m4t3-loop.service m4t3-hang.service
+                      --no-pager</code
+                    >
+                  </td>
+                  <td>
+                    Ambos servicios en ejecución con sus respectivos procesos
+                    principales.
+                  </td>
+                </tr>
+                <tr>
+                  <td>Ausencia de unidades fallidas</td>
+                  <td><code>systemctl --failed</code></td>
+                  <td>Ninguna unidad en estado <code>failed</code>.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Verificaciones</h3>
+
+          <h4>Recuperación de los servicios</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status m4t3-loop.service m4t3-hang.service --no-pager
+<span class="prompt-symbol">●</span> m4t3-loop.service - Servicio de trabajo M4T3
+     Loaded: loaded (/etc/systemd/system/m4t3-loop.service; static)
+     Active: <span class="prompt-symbol">active (running)</span> since Sat 2026-12-26 13:45:52 UTC; 13s ago
+   Main PID: 2832 (sleep)
+      Tasks: 1 (limit: 4600)
+     Memory: 184.0K (peak: 804.0K)
+        CPU: 15ms
+     CGroup: /system.slice/m4t3-loop.service
+             └─<span style="color: var(--text-tertiary);">2832 /bin/sleep infinity</span>
+
+Dec 26 13:45:52 ubuntu-lab systemd[1]: Started m4t3-loop.service - Servicio de trabajo M4T3.
+Dec 26 13:45:52 ubuntu-lab crash_loop.sh[2832]: 2026-12-26T13:45:52+00:00 - Servicio de trabajo M4T3 iniciado
+
+<span class="prompt-symbol">●</span> m4t3-hang.service - Servicio bloqueado en activating M4T3
+     Loaded: loaded (/etc/systemd/system/m4t3-hang.service; static)
+     Active: <span class="prompt-symbol">active (running)</span> since Sat 2026-12-26 13:45:52 UTC; 13s ago
+   Main PID: 2833 (sleep)
+      Tasks: 1 (limit: 4600)
+     Memory: 196.0K (peak: 1.4M)
+        CPU: 11ms
+     CGroup: /system.slice/m4t3-hang.service
+             └─<span style="color: var(--text-tertiary);">2833 /bin/sleep 3600</span></code></pre>
+
+          <h4>Ausencia de unidades fallidas</h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl --failed
+  UNIT LOAD ACTIVE SUB DESCRIPTION
+
+0 loaded units listed.</code></pre>
+
+          <h3>Interpretación</h3>
+
+          <p>
+            Las verificaciones confirman la recuperación de los dos servicios.
+            <code>m4t3-loop.service</code> permanece activo con su proceso
+            principal en ejecución, sin repetir el ciclo de fallos que provocaba
+            su configuración original. Por su parte,
+            <code>m4t3-hang.service</code> alcanza el estado
+            <code>active (running)</code> tras corregir el tipo de unidad, sin
+            quedar bloqueado durante la fase de arranque.
+          </p>
         </section>
 
         <!-- EVIDENCIAS DE TERMINAL -->
         <section>
           <h2>Evidencias de terminal</h2>
+          <h3>Bucle de reinicio</h3>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl -u m4t3-loop.service -n 12 --no-pager
+Dec 26 10:12:00 ubuntu-lab crash_loop.sh[1882]: 2026-12-26T10:12:00+00:00 - Error critico simulado: saliendo con codigo 1
+Dec 26 10:12:00 ubuntu-lab systemd[1]: <strong>m4t3-loop.service: Main process exited, code=exited, status=1/FAILURE</strong>
+Dec 26 10:12:00 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t3-loop.service: Failed with result 'exit-code'.</span>
+Dec 26 10:12:01 ubuntu-lab systemd[1]: m4t3-loop.service: Scheduled restart job, restart counter is at 3.
+Dec 26 10:12:01 ubuntu-lab systemd[1]: Started m4t3-loop.service - Servicio en bucle de reinicio M4T3.
+Dec 26 10:12:01 ubuntu-lab crash_loop.sh[1885]: 2026-12-26T10:12:01+00:00 - Error critico simulado: saliendo con codigo 1
+Dec 26 10:12:01 ubuntu-lab systemd[1]: <strong>m4t3-loop.service: Main process exited, code=exited, status=1/FAILURE</strong>
+Dec 26 10:12:01 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t3-loop.service: Failed with result 'exit-code'.</span>
+Dec 26 10:12:02 ubuntu-lab systemd[1]: m4t3-loop.service: Scheduled restart job, restart counter is at 4.
+Dec 26 10:12:02 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t3-loop.service: Start request repeated too quickly.</span>
+Dec 26 10:12:02 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">m4t3-loop.service: Failed with result 'exit-code'.</span>
+Dec 26 10:12:02 ubuntu-lab systemd[1]: <span style="color: var(--brand-primary);">Failed to start m4t3-loop.service - Servicio en bucle de reinicio M4T3.</span></code></pre>
+          <h3>Bloqueo durante el arranque</h3>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> systemctl status m4t3-hang.service --no-pager
+● m4t3-hang.service - Servicio bloqueado en activating M4T3
+     Loaded: loaded (/etc/systemd/system/m4t3-hang.service; static)
+     Active: activating (start) since Sat 2026-12-26 10:31:49 UTC; 9s ago
+  Cntrl PID: 1957 (sleep)
+      Tasks: 1 (limit: 4600)
+     Memory: 192.0K (peak: 332.0K)
+        CPU: 6ms
+     CGroup: /system.slice/m4t3-hang.service
+             └─<span style="color: var(--text-tertiary);">1957 /bin/sleep 3600</span>
+
+Dec 26 10:31:49 ubuntu-lab systemd[1]: Starting m4t3-hang.service - Servicio bloqueado en activating M4T3...</code></pre>
         </section>
       </div>
     </main>
