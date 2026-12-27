@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Linux Lab | M4T4 Diagnóstico de logs</title>
+    <title>Linux Lab | M4T4 Mantenimiento preventivo</title>
     <!-- Icono para la pestaña del navegador (Favicon) -->
     <link rel="icon" type="image/png" href="../../../img/Logo.png" />
     <!-- Hoja de estilos compartida -->
@@ -31,51 +31,406 @@
         <!-- ENCABEZADO Y METADATOS DEL LABORATORIO -->
         <header class="lab-header">
           <h1>
-            Laboratorio M4T4 &#45; Diagnóstico de logs, sesiones, resolución DNS
-            y dispositivos
+            Laboratorio M4T4 &#45; Diagnóstico y mantenimiento preventivo de
+            servicios auxiliares de <code>systemd</code>
           </h1>
 
           <p class="lead-text">
-            Diagnóstico y verificación de los servicios auxiliares del
-            ecosistema
-            <code>systemd</code> mediante la inspección de registros y
-            persistencia con <code>journald</code>, sesiones y procesos de
-            usuario con <code>logind</code>, resolución y caché DNS con
-            <code>systemd-resolved</code> y propiedades de dispositivos mediante
-            <code>udev</code>.
+            Diagnóstico y verificación del funcionamiento de los servicios
+            auxiliares de <code>systemd</code> mediante la inspección de
+            registros, sesiones de usuario, resolución DNS y dispositivos del
+            sistema.
           </p>
 
           <!-- RELEVANCIA OPERATIVA -->
           <section>
             <div class="callout-box">
+              <span class="tag">preventive-maintenance</span>
+              <span class="tag">system-monitoring</span>
+              <span class="tag">systemd</span>
+              <span class="tag">operational-diagnostics</span>
+
               <h3>&gt;_ Relevancia Operativa</h3>
+
+              <p>
+                Capacidad para realizar comprobaciones preventivas sobre
+                servicios auxiliares de sistemas Linux, supervisando el registro
+                de eventos, las sesiones y procesos de usuario, la resolución
+                DNS y la identificación de dispositivos gestionados por
+                <code>systemd</code>.
+              </p>
+
+              <p style="margin-top: 0.75rem">
+                Aplicación de procedimientos de diagnóstico y verificación
+                funcional para detectar posibles desviaciones, evaluar el estado
+                operativo de los componentes y fundamentar decisiones de
+                intervención. Criterio para evitar modificaciones innecesarias
+                cuando las evidencias confirman un funcionamiento correcto.
+              </p>
             </div>
           </section>
         </header>
 
-        <!-- INCIDENCIA OBSERVADA -->
+        <!-- DIAGNÓSTICO PREVENTIVO -->
         <section>
-          <h2>Incidencia observada</h2>
+          <h2>Diagnóstivo preventivo</h2>
+          <p>
+            Durante una revisión operativa del servidor se requiere comprobar el
+            funcionamiento de varios servicios auxiliares de
+            <code>systemd</code>, ante dudas sobre la disponibilidad de los
+            registros, la persistencia de procesos de usuario, la resolución DNS
+            y la identificación de dispositivos.
+          </p>
+
+          <h3>Intervención</h3>
+          <h4><code>journalctl</code></h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl --disk-usage
+Archived and active journals take up 421.5M in the file system.</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> ls -ld /var/log/journal /run/log/journal 2>/dev/null
+drwxr-sr-x+ 2 root systemd-journal   40 Dec 27 10:30 <span style="color: var(--brand-primary);">/run/log/journal</span>
+drwxr-sr-x+ 3 root systemd-journal 4096 Aug 11 02:22 <span style="color: var(--brand-primary);">/var/log/journal</span></code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl -b -t m4t4-incident -n 5 --no-pager
+Dec 27 10:32:51 ubuntu-lab m4t4-incident[1520]: <span style="color: var(--brand-primary);">Simulacion de incidencia auxiliar M4T4</span></code></pre>
+          <h4><code>logind</code></h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> loginctl list-sessions
+SESSION  UID USER    SEAT  TTY  STATE  IDLE SINCE
+      1 1000 ricardo seat0 tty1 active no   -
+      3 1000 ricardo -     -    active no   -
+
+2 sessions listed.</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> loginctl show-user "$USER" -p Linger -p State
+State=active
+Linger=no</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> ps -o pid,ppid,cgroup,cmd -p "$WORKER_PID"
+    PID    PPID CGROUP                      CMD
+   1521    1190 0::/user.slice/user-1000.sl sleep 3600</code></pre>
+          <h4><code>resolved</code></h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> resolvectl status
+Global
+         <span style="color: var(--brand-primary);">Protocols:</span> -LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported
+  <span style="color: var(--brand-primary);">resolv.conf mode:</span> stub
+
+Link 2 (enp0s3)
+    <span style="color: var(--brand-primary);">Current Scopes:</span> DNS
+         <span style="color: var(--brand-primary);">Protocols:</span> +DefaultRoute -LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported
+<span style="color: var(--brand-primary);">Current DNS Server:</span> 100.90.1.1
+       <span style="color: var(--brand-primary);">DNS Servers:</span> 100.90.1.1 100.100.1.1</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo resolvectl statistics
+Transactions
+                       <span style="color: var(--brand-primary);">Current Transactions:</span>  0
+                         <span style="color: var(--brand-primary);">Total Transactions:</span> 22
+
+Cache
+                         <span style="color: var(--brand-primary);">Current Cache Size:</span>  3
+                                 <span style="color: var(--brand-primary);">Cache Hits:</span>  5
+                               <span style="color: var(--brand-primary);">Cache Misses:</span> 17
+
+Failure Transactions
+                             <span style="color: var(--brand-primary);">Total Timeouts:</span>  0
+         <span style="color: var(--brand-primary);">Total Timeouts (Stale Data Served):</span>  0
+                    <span style="color: var(--brand-primary);">Total Failure Responses:</span>  0
+<span style="color: var(--brand-primary);">Total Failure Responses (Stale Data Served):</span>  0
+
+DNSSEC Verdicts
+                                     <span style="color: var(--brand-primary);">Secure:</span>  0
+                                   <span style="color: var(--brand-primary);">Insecure:</span>  0
+                                      <span style="color: var(--brand-primary);">Bogus:</span>  0
+                              <span style="color: var(--brand-primary);">Indeterminate:</span>  0</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> resolvectl query ubuntu.com
+ubuntu.com: <strong>185.125.190.20    </strong>                 <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+            <strong>185.125.190.21    </strong>                 <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+            <strong>185.125.190.29    </strong>                 <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+            <strong>2620:2d:4000:1::27</strong>                 <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+            <strong>2620:2d:4000:1::28</strong>                 <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+            <strong>2620:2d:4000:1::26</strong>                 <span style="color: var(--text-tertiary);">-- link: enp0s3</span>
+
+<span style="color: var(--text-tertiary);">-- Information acquired via protocol DNS in 132.2ms.
+-- Data is authenticated: no; Data was acquired via local or encrypted transport: no
+-- Data from: network</span></code></pre>
+          <h4><code>udev</code></h4>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> lsblk
+NAME                      MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS
+sda                         8:0    0   30G  0 disk
+├─sda1                      8:1    0    1M  0 part
+├─sda2                      8:2    0    2G  0 part /boot
+└─sda3                      8:3    0   28G  0 part
+  └─ubuntu--vg-ubuntu--lv 252:0    0   14G  0 lvm  /
+sdb                         8:16   0    5G  0 disk
+└─sdb1                      8:17   0    5G  0 part
+  └─vg_lab-lv_datos       252:1    0  2.5G  0 lvm  /mnt/m3data
+sdc                         8:32   0    5G  0 disk
+sr0                        11:0    1 1024M  1 rom</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> udevadm info --query=property --name=/dev/sda | grep -E 'DEVNAME|DEVLINKS|ID_SERIAL'
+<span style="color: var(--brand-primary);">DEVNAME</span>=/dev/sda
+<span style="color: var(--brand-primary);">ID_SERIAL</span>=VBOX_HARDDISK_VBb7f735e0-6cbc773c
+<span style="color: var(--brand-primary);">ID_SERIAL_SHORT</span>=VBb7f735e0-6cbc773c
+<span style="color: var(--brand-primary);">DEVLINKS</span>=/dev/disk/by-id/ata-VBOX_HARDDISK_VBb7f735e0-6cbc773c /dev/disk/by-diskseq/11 /dev/disk/by-id/scsi-SATA_VBOX_HARDDISK_VBb7f735e0-6cbc773c /dev/disk/by-path/pci-0000:00:0d.0-ata-1.0 /dev/disk/by-id/scsi-0ATA_VBOX_HARDDISK_VBb7f735e0-6cbc773c /dev/disk/by-id/scsi-1ATA_VBOX_HARDDISK_VBb7f735e0-6cbc773c /dev/disk/by-path/pci-0000:00:0d.0-ata-1</code></pre>
+
+          <h3>Interpretación</h3>
+          <p>
+            Las comprobaciones permiten identificar los mecanismos de
+            almacenamiento de <code>journald</code> y recuperar registros del
+            arranque actual.
+            <u
+              >Se considera conveniente verificar también el ciclo completo de
+              registro y consulta de eventos</u
+            >.
+          </p>
+          <p>
+            En <code>logind</code> se observan dos sesiones activas y un proceso
+            asociado a <code>user.slice</code>. El usuario tiene deshabilitada
+            la persistencia mediante <code>linger</code>, por lo que
+            <u
+              >conviene analizar el alcance de los procesos respecto al ciclo de
+              vida de sus sesiones</u
+            >.
+          </p>
+          <p>
+            Las consultas DNS mediante <code>systemd-resolved</code> se
+            completan correctamente y <code>udev</code> identifica el disco
+            principal y sus enlaces persistentes.
+            <u>No se observan errores en estos dos subsistemas</u>.
+          </p>
+          <div class="card" style="margin-top: 1.5rem">
+            <p>
+              <strong>Conclusión</strong><br />
+              Estos resultados permiten delimitar la investigación a la
+              verificación funcional del registro de eventos y al ciclo de vida
+              de los procesos de usuario.
+            </p>
+          </div>
         </section>
 
-        <!-- INVESTIGACIÓN Y CAUSA RAÍZ -->
+        <!-- INVESTIGACIÓN -->
         <section>
-          <h2>Investigación y causa raíz</h2>
+          <h2>Investigación</h2>
+          <p>
+            A partir de los resultados del diagnóstico preventivo, se plantea
+            verificar el ciclo funcional de <code>journald</code>, comprobando
+            la generación, el registro y la recuperación de eventos, así como su
+            filtrado por prioridad.
+          </p>
+          <p>
+            En <code>logind</code>, se analiza la relación entre las sesiones
+            activas y los procesos asociados al usuario para comprobar su
+            comportamiento durante el ciclo de vida de las sesiones.
+          </p>
+          <h3>Interveción</h3>
+          <h4><code>journald</code></h4>
+          <p style="margin-bottom: 0.15rem">
+            1. Generación del evento de prueba
+          </p>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> logger -p user.warning -t m4t4-validation "Prueba funcional de journald"
+[1]+  Done                    sleep 3600</code></pre>
+          <p style="margin-bottom: 0.15rem">2. Recuperación del evento</p>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl -b -t m4t4-validation --no-pager
+Dec 27 11:34:39 ubuntu-lab m4t4-validation[2210]: <span style="color: var(--brand-primary);">Prueba funcional de journald</span></code></pre>
+          <p style="margin-bottom: 0.15rem">
+            3. Comprobación en un filtrado por prioridad
+          </p>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl -b -p warning -t m4t4-validation --no-pager
+Dec 27 11:34:39 ubuntu-lab m4t4-validation[2210]: <span style="color: var(--brand-primary);">Prueba funcional de journald</span></code></pre>
+          <h4><code>logind</code></h4>
+          <p style="margin-bottom: 0.15rem">
+            1. Identificar las sesiones activas
+          </p>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> loginctl list-sessions
+SESSION  UID USER    SEAT  TTY  STATE  IDLE SINCE
+      1 1000 ricardo seat0 tty1 active yes  2h 12min ago
+      3 1000 ricardo -     -    active no   -
+
+2 sessions listed.</code></pre>
+          <p style="margin-bottom: 0.15rem">
+            2. Consulta del estado de <code>linger</code> y del gestor de
+            usuario
+          </p>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> loginctl show-user ricardo -p State -p Linger
+State=active
+Linger=no</code></pre>
+          <p style="margin-bottom: 0.15rem">
+            3. Proceso de prueba y grupo de control
+          </p>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> ps -o pid,ppid,cgroup,cmd -p "$WORKER_PID"
+    PID    PPID CGROUP                      CMD</code></pre>
+          <p style="margin-bottom: 0.15rem">4. Procesos asociados al usuario</p>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> loginctl user-status ricardo
+ricardo (1000)
+   <span style="color: var(--brand-primary);">Since:</span> Sun 2026-12-27 10:30:51 UTC; 2h 17min ago
+   <span style="color: var(--brand-primary);">State:</span> active
+<span style="color: var(--brand-primary);">Sessions:</span> 3 *1
+  <span style="color: var(--brand-primary);">Linger:</span> no
+    <span style="color: var(--brand-primary);">Unit:</span> user-1000.slice
+          ├─session-1.scope
+          │ ├─<span style="color: var(--text-tertiary);"> 908 /bin/login -p --</span>
+          │ └─<span style="color: var(--text-tertiary);">1092 -bash</span>
+          ├─session-3.scope
+          │ ├─<span style="color: var(--text-tertiary);">1142 "sshd: ricardo [priv]"</span>
+          │ ├─<span style="color: var(--text-tertiary);">1189 "sshd: ricardo@pts/0"</span>
+          │ ├─<span style="color: var(--text-tertiary);">1190 -bash</span>
+          │ ├─<span style="color: var(--text-tertiary);">2309 loginctl user-status ricardo</span>
+          │ └─<span style="color: var(--text-tertiary);">2310 pager</span>
+          └─user@1000.service
+            └─init.scope
+              ├─<span style="color: var(--text-tertiary);">1082 /usr/lib/systemd/systemd --user</span>
+              └─<span style="color: var(--text-tertiary);">1083 "(sd-pam)"</span>
+
+Dec 27 10:31:12 ubuntu-lab sudo[1201]: pam_unix(sudo:session): session opened for user root(uid=0) by ricardo(uid=1000)
+Dec 27 10:31:27 ubuntu-lab sudo[1201]: pam_unix(sudo:session): session closed for user root
+Dec 27 10:31:45 ubuntu-lab sudo[1493]:  <strong>ricardo : TTY=pts/0 ; PWD=/home/ricardo ; USER=root ; COMMAND=/usr/bin/apt upgrade -y</strong>
+Dec 27 10:31:45 ubuntu-lab sudo[1493]: pam_unix(sudo:session): session opened for user root(uid=0) by ricardo(uid=1000)
+Dec 27 10:31:46 ubuntu-lab sudo[1493]: pam_unix(sudo:session): session closed for user root
+Dec 27 10:36:45 ubuntu-lab systemd[1082]: launchpadlib-cache-clean.service - Clean up old files in the Launchpadlib cache was skipped because of an unmet condition check
+Dec 27 10:49:59 ubuntu-lab sudo[1596]:  <strong>ricardo : TTY=pts/0 ; PWD=/home/ricardo ; USER=root ; COMMAND=/usr/bin/resolvectl statistics</strong>
+Dec 27 10:49:59 ubuntu-lab sudo[1596]: pam_unix(sudo:session): session opened for user root(uid=0) by ricardo(uid=1000)
+Dec 27 10:49:59 ubuntu-lab sudo[1596]: pam_unix(sudo:session): session closed for user root
+Dec 27 11:34:39 ubuntu-lab m4t4-validation[2210]: <span style="color: var(--brand-primary);">Prueba funcional de journald</span></code></pre>
+          <h3>Interpretación</h3>
+          <p>
+            La prueba funcional de <code>journald</code> confirma que el
+            servicio registra los eventos generados y permite recuperarlos
+            mediante consultas por identificador y prioridad. No se observan
+            errores en el ciclo de registro y consulta.
+          </p>
+          <p>
+            En <code>logind</code> se identifican dos sesiones activas y un
+            gestor de usuario en estado activo, con <code>Linger=no</code>. El
+            proceso de prueba ya no figura entre los procesos en ejecución,
+            aunque las evidencias disponibles no permiten determinar la causa de
+            su finalización ni identificar un comportamiento incorrecto del
+            servicio.
+          </p>
+          <div class="card" style="margin-top: 1.5rem">
+            <p>
+              <strong>Conclusión</strong><br />
+              La investigación no identifica incidencias que justifiquen
+              modificar la configuración o aplicar medidas correctivas.
+              <u
+                >Los resultados obtenidos son suficientes para cerrar el
+                diagnóstico</u
+              >.
+            </p>
+          </div>
         </section>
 
-        <!-- CORRECCIÓN APLICADA -->
+        <!-- CONCLUSIONES -->
         <section>
-          <h2>Corrección aplicada</h2>
-        </section>
+          <h2>Conclusiones</h2>
+          <ul class="custom-list">
+            <li>
+              <strong>
+                El troubleshooting no siempre concluye con la identificación y
+                corrección de una incidencia.
+              </strong>
+              Este laboratorio representa un caso límite en el que las
+              comprobaciones realizadas no permiten identificar anomalías que
+              requieran una actuación correctiva.
+              <u
+                >La ausencia de una avería no elimina la necesidad de
+                investigar</u
+              >, sino que exige verificar el estado de los componentes y
+              fundamentar la decisión de no intervenir.
+            </li>
+            <li>
+              <strong>
+                La verificación funcional permite evaluar el estado de los
+                servicios auxiliares de <code>systemd</code>.
+              </strong>
+              Las pruebas realizadas permiten comprobar el registro y la
+              recuperación de eventos mediante <code>journald</code>, analizar
+              las sesiones y los procesos gestionados por <code>logind</code>,
+              validar la resolución DNS mediante <code>systemd-resolved</code> y
+              examinar la identificación de dispositivos a través de
+              <code>udev</code>.
+              <u
+                >No se han encontrado anomalías que justifiquen cambios de
+                configuración</u
+              >.
+            </li>
+            <li>
+              <strong>
+                El mantenimiento preventivo permite detectar posibles
+                desviaciones antes de que se conviertan en incidencias
+                operativas.
+              </strong>
+              La supervisión de los servicios auxiliares y la comprobación de su
+              funcionamiento proporcionan una referencia de su estado. Este
+              seguimiento permite anticipar problemas que podrían provocar
+              interrupciones o afectar a la disponibilidad del sistema.
+            </li>
+            <li>
+              <strong>
+                No intervenir también constituye una decisión técnica cuando
+                está respaldada por evidencias.
+              </strong>
+              Si las comprobaciones confirman un funcionamiento correcto,
+              aplicar cambios de configuración o medidas correctivas carece de
+              justificación operativa.
+              <u
+                >La decisión de mantener el sistema sin modificaciones evita
+                intervenciones innecesarias y sus posibles efectos
+                secundarios</u
+              >.
+            </li>
+          </ul>
 
-        <!-- VERIFICACIONES POSTERIORES -->
-        <section>
-          <h2>Verificaciones posteriores</h2>
+          <div class="card" style="margin-top: 1.5rem">
+            <p>
+              <strong>Resumen</strong><br />
+              El laboratorio aborda un caso límite del troubleshooting en el que
+              el diagnóstico no identifica ninguna incidencia que requiera
+              corrección. Mediante la comprobación funcional de
+              <code>journald</code>, <code>logind</code>,
+              <code>systemd-resolved</code> y <code>udev</code>, se verifica el
+              estado de distintos servicios auxiliares del sistema y se
+              fundamenta la decisión de no intervenir.<br />
+              Este laboratorio muestra que el mantenimiento preventivo no
+              consiste en modificar componentes por rutina, sino en supervisar
+              su funcionamiento, detectar posibles desviaciones y evitar
+              actuaciones innecesarias cuando las evidencias no las justifican.
+            </p>
+          </div>
         </section>
 
         <!-- EVIDENCIAS DE TERMINAL -->
         <section>
           <h2>Evidencias de terminal</h2>
+          <h3>Verificación funcional de <code>journald</code></h3>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> logger -p user.warning -t m4t4-validation "Prueba funcional de journald"
+[1]+  Done                    sleep 3600</code></pre>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl -b -t m4t4-validation --no-pager
+Dec 27 11:34:39 ubuntu-lab m4t4-validation[2210]: <span style="color: var(--brand-primary);">Prueba funcional de journald</span></code></pre>
+          <h3>Estado operativo de <code>logind</code></h3>
+          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> loginctl user-status ricardo
+ricardo (1000)
+   <span style="color: var(--brand-primary);">Since:</span> Sun 2026-12-27 10:30:51 UTC; 2h 17min ago
+   <span style="color: var(--brand-primary);">State:</span> active
+<span style="color: var(--brand-primary);">Sessions:</span> 3 *1
+  <span style="color: var(--brand-primary);">Linger:</span> no
+    <span style="color: var(--brand-primary);">Unit:</span> user-1000.slice
+          ├─session-1.scope
+          │ ├─<span style="color: var(--text-tertiary);"> 908 /bin/login -p --</span>
+          │ └─<span style="color: var(--text-tertiary);">1092 -bash</span>
+          ├─session-3.scope
+          │ ├─<span style="color: var(--text-tertiary);">1142 "sshd: ricardo [priv]"</span>
+          │ ├─<span style="color: var(--text-tertiary);">1189 "sshd: ricardo@pts/0"</span>
+          │ ├─<span style="color: var(--text-tertiary);">1190 -bash</span>
+          │ ├─<span style="color: var(--text-tertiary);">2309 loginctl user-status ricardo</span>
+          │ └─<span style="color: var(--text-tertiary);">2310 pager</span>
+          └─user@1000.service
+            └─init.scope
+              ├─<span style="color: var(--text-tertiary);">1082 /usr/lib/systemd/systemd --user</span>
+              └─<span style="color: var(--text-tertiary);">1083 "(sd-pam)"</span>
+
+Dec 27 10:31:12 ubuntu-lab sudo[1201]: pam_unix(sudo:session): session opened for user root(uid=0) by ricardo(uid=1000)
+Dec 27 10:31:27 ubuntu-lab sudo[1201]: pam_unix(sudo:session): session closed for user root
+Dec 27 10:31:45 ubuntu-lab sudo[1493]:  <strong>ricardo : TTY=pts/0 ; PWD=/home/ricardo ; USER=root ; COMMAND=/usr/bin/apt upgrade -y</strong>
+Dec 27 10:31:45 ubuntu-lab sudo[1493]: pam_unix(sudo:session): session opened for user root(uid=0) by ricardo(uid=1000)
+Dec 27 10:31:46 ubuntu-lab sudo[1493]: pam_unix(sudo:session): session closed for user root
+Dec 27 10:36:45 ubuntu-lab systemd[1082]: launchpadlib-cache-clean.service - Clean up old files in the Launchpadlib cache was skipped because of an unmet condition check
+Dec 27 10:49:59 ubuntu-lab sudo[1596]:  <strong>ricardo : TTY=pts/0 ; PWD=/home/ricardo ; USER=root ; COMMAND=/usr/bin/resolvectl statistics</strong>
+Dec 27 10:49:59 ubuntu-lab sudo[1596]: pam_unix(sudo:session): session opened for user root(uid=0) by ricardo(uid=1000)
+Dec 27 10:49:59 ubuntu-lab sudo[1596]: pam_unix(sudo:session): session closed for user root
+Dec 27 11:34:39 ubuntu-lab m4t4-validation[2210]: <span style="color: var(--brand-primary);">Prueba funcional de journald</span></code></pre>
         </section>
       </div>
     </main>
