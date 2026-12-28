@@ -63,12 +63,14 @@
           <p class="subtext-tertiary">
             Se estudia cómo <code>systemd</code> gestiona el arranque del
             sistema y la ejecución de servicios, cómo se configuran las unidades
-            y sus dependencias, cómo supervisa los procesos mediante grupos de
-            control <code>cgroups</code> y cómo automatiza tareas mediante
-            temporizadores y activación por sockets. Asimismo, se aplican
-            metodologías de diagnóstico y resolución de incidencias relacionadas
-            con el arranque, los servicios, el registro de eventos, las sesiones
-            de usuario, la resolución DNS y la detección de dispositivos.
+            y sus dependencias, y cómo supervisa los procesos asociados mediante
+            grupos de control <code>cgroups</code>. También se aborda la
+            automatización de tareas mediante temporizadores y la activación de
+            servicios bajo demanda mediante sockets. <br />Los laboratorios de
+            troubleshooting aplican estos conocimientos a la resolución de
+            incidencias de arranque, ejecución de servicios, registro de
+            eventos, sesiones de usuario, resolución DNS y detección de
+            dispositivos.
           </p>
         </section>
 
@@ -85,10 +87,11 @@
             <h3>&gt;_ Relevancia Operativa</h3>
 
             <p>
-              Administración de servicios Linux mediante <code>systemd</code>,
-              incluyendo la configuración de unidades, el control de su ciclo de
-              vida, la gestión de dependencias y la supervisión de procesos
-              mediante grupos de control <code>cgroups</code>.
+              Administración y supervisión de servicios Linux mediante
+              <code>systemd</code>, incluyendo la configuración de unidades, la
+              gestión de su ciclo de vida y dependencias, el análisis del
+              arranque y el control de procesos mediante grupos de control
+              <code>cgroups</code>.
             </p>
 
             <p style="margin-top: 0.75rem">
@@ -98,7 +101,8 @@
               tareas programadas que no se ejecutan, bloqueos durante el inicio
               o la detención de servicios y problemas relacionados con los
               registros, las sesiones de usuario, la resolución DNS y los
-              dispositivos.
+              dispositivos. Se trabaja en la identificación de las causas, la
+              aplicación de correcciones y la verificación de la recuperación.
             </p>
 
             <p style="margin-top: 0.75rem">
@@ -107,8 +111,9 @@
               <code>systemd-cgls</code>, <code>journalctl</code>,
               <code>loginctl</code>, <code>resolvectl</code>,
               <code>udevadm</code> y <code>ss</code>
-              para inspeccionar el estado de los servicios, analizar el
-              arranque, localizar fallos y verificar la recuperación del
+              para consultar estados, analizar dependencias y tiempos de
+              arranque, examinar procesos y registros, diagnosticar incidencias
+              y comprobar el funcionamiento de los servicios y componentes del
               sistema.
             </p>
           </div>
@@ -235,7 +240,7 @@
               </ul>
             </article>
 
-            <!-- M4T1 Troubleshooting: Fallo en Arranque y Dependencias de Servicio (En desarrollo) -->
+            <!-- M4T1 Troubleshooting: Fallo en Arranque y Dependencias de Servicio -->
             <article class="card">
               <span class="tag">M4T1</span>
               <span class="tag">TROUBLESHOOTING</span>
@@ -257,7 +262,7 @@
               </p>
             </article>
 
-            <!-- M4T2 Troubleshooting: Incidencias en Unidades socket, timer y mount (En desarrollo) -->
+            <!-- M4T2 Troubleshooting: Incidencias en Unidades socket, timer y mount -->
             <article class="card">
               <span class="tag">M4T2</span>
               <span class="tag">TROUBLESHOOTING</span>
@@ -280,7 +285,7 @@
               </p>
             </article>
 
-            <!-- M4T3 Troubleshooting: Recuperación de Servicios en Bucle o Bloqueados (En desarrollo) -->
+            <!-- M4T3 Troubleshooting: Recuperación de Servicios en Bucle o Bloqueados -->
             <article class="card">
               <span class="tag">M4T3</span>
               <span class="tag">TROUBLESHOOTING</span>
@@ -301,7 +306,7 @@
               </p>
             </article>
 
-            <!-- M4T4 Troubleshooting: Diagnóstico de Logs, Sesiones, DNS y Dispositivos (En desarrollo) -->
+            <!-- M4T4 Troubleshooting: Diagnóstico de Logs, Sesiones, DNS y Dispositivos -->
             <article class="card">
               <span class="tag">M4T4</span>
               <span class="tag">TROUBLESHOOTING</span>
