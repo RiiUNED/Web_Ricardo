@@ -76,7 +76,7 @@
             Tras una ventana de mantenimiento, el servidor presenta un estado
             global
             <code>degraded</code> debido al fallo de un servicio de
-            infraestructura. La aplicación de negocio no está operativa y la
+            infraestructura. El servicio frontend no está operativo y la
             inspección inicial de las unidades fallidas identifica
             <code>m4t1-backend.service</code> como servicio afectado, sin que
             todavía se conozca la causa del fallo.
@@ -167,7 +167,7 @@ m4t1-backend.service
             <code>203/EXEC</code>. La inspección de la unidad permite comprobar
             que la directiva <code>ExecStart=</code> referencia una ruta
             inexistente: <code>/opt/m4lab/backend_service.sh</code>, mientras
-            que el ejecutable disponible en el sistema es
+            que el script existente en el sistema es
             <code>/opt/m4lab/backend_srv.sh</code>.
           </p>
 
@@ -280,8 +280,8 @@ running
           <p>
             Las verificaciones confirman que los servicios
             <code>m4t1-backend.service</code> y
-            <code>m4t1-frontend.service</code> han recuperado su funcionamiento,
-            alcanzando ambos el estado <code>active</code>.
+            <code>m4t1-frontend.service</code> se encuentran activos, alcanzando
+            ambos el estado <code>active</code>.
           </p>
 
           <p>
