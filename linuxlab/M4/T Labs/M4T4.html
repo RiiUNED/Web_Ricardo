@@ -73,16 +73,16 @@
 
         <!-- DIAGNÓSTICO PREVENTIVO -->
         <section>
-          <h2>Diagnóstivo preventivo</h2>
+          <h2>Diagnóstico preventivo</h2>
           <p>
             Durante una revisión operativa del servidor se requiere comprobar el
             funcionamiento de varios servicios auxiliares de
             <code>systemd</code>, ante dudas sobre la disponibilidad de los
-            registros, la persistencia de procesos de usuario, la resolución DNS
-            y la identificación de dispositivos.
+            registros, la gestión de procesos de usuario, la resolución DNS y la
+            identificación de dispositivos.
           </p>
 
-          <h3>Intervención</h3>
+          <h3>Inspección inicial</h3>
           <h4><code>journalctl</code></h4>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl --disk-usage
 Archived and active journals take up 421.5M in the file system.</code></pre>
@@ -211,22 +211,18 @@ sr0                        11:0    1 1024M  1 rom</code></pre>
             filtrado por prioridad.
           </p>
           <p>
-            En <code>logind</code>, se analiza la relación entre las sesiones
-            activas y los procesos asociados al usuario para comprobar su
-            comportamiento durante el ciclo de vida de las sesiones.
+            En <code>logind</code>, se examinan las sesiones activas, el estado
+            del gestor de usuario y la ubicación de los procesos en la jerarquía
+            de grupos de control, para evaluar su relación con la gestión de
+            sesiones.
           </p>
-          <h3>Interveción</h3>
+          <h3>Comprobaciones funcionales</h3>
           <h4><code>journald</code></h4>
-          <p style="margin-bottom: 0.15rem">
-            1. Generación del evento de prueba
-          </p>
-          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> logger -p user.warning -t m4t4-validation "Prueba funcional de journald"
-[1]+  Done                    sleep 3600</code></pre>
-          <p style="margin-bottom: 0.15rem">2. Recuperación del evento</p>
+          <p style="margin-bottom: 0.15rem">1. Recuperación del evento</p>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl -b -t m4t4-validation --no-pager
 Dec 27 11:34:39 ubuntu-lab m4t4-validation[2210]: <span style="color: var(--brand-primary);">Prueba funcional de journald</span></code></pre>
           <p style="margin-bottom: 0.15rem">
-            3. Comprobación en un filtrado por prioridad
+            2. Comprobación en un filtrado por prioridad
           </p>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl -b -p warning -t m4t4-validation --no-pager
 Dec 27 11:34:39 ubuntu-lab m4t4-validation[2210]: <span style="color: var(--brand-primary);">Prueba funcional de journald</span></code></pre>
@@ -362,9 +358,9 @@ Dec 27 11:34:39 ubuntu-lab m4t4-validation[2210]: <span style="color: var(--bran
                 No intervenir también constituye una decisión técnica cuando
                 está respaldada por evidencias.
               </strong>
-              Si las comprobaciones confirman un funcionamiento correcto,
-              aplicar cambios de configuración o medidas correctivas carece de
-              justificación operativa.
+              Cuando las comprobaciones no aportan evidencias que justifiquen
+              una actuación correctiva, aplicar cambios de configuración carece
+              de justificación operativa.
               <u
                 >La decisión de mantener el sistema sin modificaciones evita
                 intervenciones innecesarias y sus posibles efectos
@@ -395,8 +391,6 @@ Dec 27 11:34:39 ubuntu-lab m4t4-validation[2210]: <span style="color: var(--bran
         <section>
           <h2>Evidencias de terminal</h2>
           <h3>Verificación funcional de <code>journald</code></h3>
-          <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> logger -p user.warning -t m4t4-validation "Prueba funcional de journald"
-[1]+  Done                    sleep 3600</code></pre>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> journalctl -b -t m4t4-validation --no-pager
 Dec 27 11:34:39 ubuntu-lab m4t4-validation[2210]: <span style="color: var(--brand-primary);">Prueba funcional de journald</span></code></pre>
           <h3>Estado operativo de <code>logind</code></h3>
