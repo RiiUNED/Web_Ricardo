@@ -253,8 +253,10 @@ ListenStream=127.0.0.1:19191
 Service=m4t2-job.service</code></pre>
           <h4>Intervención</h4>
           <p>
-            Se detiene el proceso que ocupa el puerto, una vez identificado,
-            para liberar el recurso antes de iniciar la unidad socket.
+            Durante las comprobaciones posteriores se identifica un proceso
+            Python escuchando en el puerto TCP 19191. Se libera el puerto para
+            permitir que <code>systemd</code> establezca su propio socket de
+            escucha.
           </p>
           <pre><code><span class="prompt-symbol">ricardo@ubuntu-lab:~$</span> sudo ss -ltnp 'sport = :19191'
 State      Recv-Q     Send-Q          Local Address:Port            Peer Address:Port     Process
@@ -367,9 +369,9 @@ TARGET        SOURCE
             Las verificaciones permiten comprobar que las tres unidades de
             <code>systemd</code> han recuperado su funcionamiento. El socket
             permanece activo y dispone del puerto TCP configurado para la
-            escucha, el temporizador queda habilitado para activar el servicio
-            asociado y la unidad de montaje establece correctamente el sistema
-            de archivos temporal en el punto indicado.
+            escucha, el temporizador queda activo y preparado para activar el
+            servicio asociado y la unidad de montaje establece correctamente el
+            sistema de archivos temporal en el punto indicado.
           </p>
 
           <p>
