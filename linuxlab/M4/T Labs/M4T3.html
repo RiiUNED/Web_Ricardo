@@ -141,8 +141,8 @@ CGroup /system.slice/m4t3-hang.service:
             La inspección inicial identifica dos comportamientos anómalos:
             <code>m4t3-loop.service</code> termina repetidamente con código de
             error, provocando sucesivos intentos de reinicio hasta que
-            <code>systemd</code> bloquea nuevas activaciones mediante
-            <code>start-limit-hit</code>. Por su parte,
+            <code>systemd</code> rechaza nuevas activaciones al alcanzar el
+            límite de arranques configurado. Por su parte,
             <code>m4t3-hang.service</code> permanece en estado
             <code>activating (start)</code> porque el tipo
             <code>forking</code> espera que el proceso inicial finalice tras
@@ -246,8 +246,9 @@ SubState=failed</code></pre>
             <code>/opt/m4lab/crash_loop.sh</code>, cuyo código devuelve
             sistemáticamente un estado de salida <code>1</code>. La directiva
             <code>Restart=always</code> provoca nuevos intentos de ejecución
-            tras cada fallo, mientras que <code>RestartSec=1s</code> establece
-            el intervalo entre ellos. <br />Al alcanzarse el límite definido por
+            tras la finalización del proceso, incluso cuando termina con error,
+            mientras que <code>RestartSec=1s</code> establece el intervalo entre
+            ellos. <br />Al alcanzarse el límite definido por
             <code>StartLimitBurst=4</code> dentro de
             <code>StartLimitIntervalSec=30s</code>, <code>systemd</code> rechaza
             nuevos intentos de arranque.
@@ -262,9 +263,10 @@ SubState=failed</code></pre>
             El bloqueo durante el arranque se debe a una incompatibilidad entre
             <code>Type=forking</code> y el comportamiento del proceso
             <code>/bin/sleep 3600</code>. <br />Este tipo de unidad espera que
-            el proceso inicial se bifurque y finalice, pero
-            <code>sleep</code> permanece en primer plano durante toda su
-            ejecución. Como consecuencia, <code>systemd</code> mantiene la
+            el proceso inicial se bifurque y que el proceso padre finalice,
+            indicando que el servicio ha terminado su inicialización. Sin
+            embargo, <code>sleep</code> permanece en primer plano durante toda
+            su ejecución. Como consecuencia, <code>systemd</code> mantiene la
             unidad en estado <code>activating (start)</code> hasta alcanzar el
             límite de <code>TimeoutStartSec=15s</code>, momento en el que
             termina el proceso y registra el resultado <code>timeout</code>.
